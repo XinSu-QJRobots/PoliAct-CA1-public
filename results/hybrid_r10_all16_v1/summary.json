@@ -1,0 +1,158 @@
+{
+  "code_unchanged": true,
+  "completed_at": "2026-12-11T03:13:50.887126+00:00",
+  "development_starts_after_freeze": 0,
+  "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+  "framework_sha256": "b9a5fac8eb6774382215db9db65df23f9e8824ac6ca8714c67115912e6998532",
+  "macro_success_rate": 0.595,
+  "policies_sha256": "dbd8b06037917bdaae8927e81407ea5abd9b3fe52aadaba4b0611f689eb430d2",
+  "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+  "tasks": {
+    "BinFill": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.9,
+      "successes": 45,
+      "task": "BinFill"
+    },
+    "ButtonUnmask": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.68,
+      "successes": 34,
+      "task": "ButtonUnmask"
+    },
+    "ButtonUnmaskSwap": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.18,
+      "successes": 9,
+      "task": "ButtonUnmaskSwap"
+    },
+    "InsertPeg": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.72,
+      "successes": 36,
+      "task": "InsertPeg"
+    },
+    "MoveCube": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.16,
+      "successes": 8,
+      "task": "MoveCube"
+    },
+    "PatternLock": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.66,
+      "successes": 33,
+      "task": "PatternLock"
+    },
+    "PickHighlight": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.64,
+      "successes": 32,
+      "task": "PickHighlight"
+    },
+    "PickXtimes": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.56,
+      "successes": 28,
+      "task": "PickXtimes"
+    },
+    "RouteStick": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.7,
+      "successes": 35,
+      "task": "RouteStick"
+    },
+    "StopCube": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.88,
+      "successes": 44,
+      "task": "StopCube"
+    },
+    "SwingXtimes": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.58,
+      "successes": 29,
+      "task": "SwingXtimes"
+    },
+    "VideoPlaceButton": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.42,
+      "successes": 21,
+      "task": "VideoPlaceButton"
+    },
+    "VideoPlaceOrder": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.38,
+      "successes": 19,
+      "task": "VideoPlaceOrder"
+    },
+    "VideoRepick": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.84,
+      "successes": 42,
+      "task": "VideoRepick"
+    },
+    "VideoUnmask": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.68,
+      "successes": 34,
+      "task": "VideoUnmask"
+    },
+    "VideoUnmaskSwap": {
+      "code_unchanged": true,
+      "end_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "episodes": 50,
+      "start_code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "success_rate": 0.54,
+      "successes": 27,
+      "task": "VideoUnmaskSwap"
+    }
+  },
+  "total_episodes": 800,
+  "total_successes": 476
+}

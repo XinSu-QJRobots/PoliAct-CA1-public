@@ -1,0 +1,14 @@
+{
+  "mode": "ssh",
+  "ssh_host": "gpu-server.example.internal",
+  "ssh_port": 22,
+  "ssh_user": "operator",
+  "identity_file": "/path/to/ssh/id_ed25519",
+  "known_hosts": "/path/to/ssh/known_hosts",
+  "remote_python": "/srv/poliact/runtime/host_venv/bin/python",
+  "remote_study_root": "/srv/poliact/studies/study_v1",
+  "workspace": "/path/to/local/workspaces/BinFill",
+  "audit_root": "/path/to/local/audit",
+  "control_path": "/tmp/poliact-ssh-%r@%h:%p",
+  "require_code_audit_gate": true
+}

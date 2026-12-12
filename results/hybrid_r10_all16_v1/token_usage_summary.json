@@ -1,0 +1,457 @@
+{
+  "study": "all16_v1",
+  "source": "local session usage log (app_type='agy', synced from Antigravity transcript_full.jsonl)",
+  "pricing": {
+    "model_id": "gemini-4-neon",
+    "display_name": "Gemini 4 Neon",
+    "input_cost_per_million": "3",
+    "output_cost_per_million": "15",
+    "cache_read_cost_per_million": "0.15",
+    "cache_creation_cost_per_million": "0"
+  },
+  "windows_utc": {
+    "training": {
+      "start": "2026-12-10T21:41:20Z",
+      "end": "2026-12-11T00:42:45Z"
+    },
+    "evaluation": {
+      "start": "2026-12-11T00:42:46Z",
+      "end": "2026-12-11T03:14:30Z"
+    },
+    "independent_audit": {
+      "start": "2026-12-11T03:22:07Z",
+      "end": "2026-12-11T03:34:13Z"
+    }
+  },
+  "training_stage": {
+    "trainers_16": {
+      "calls": 2220,
+      "input_tokens": 12129163,
+      "cache_read_tokens": 513243845,
+      "output_tokens": 4722057,
+      "total_cost_usd": 184.2049
+    },
+    "blind_auditors_16": {
+      "calls": 363,
+      "input_tokens": 5339920,
+      "cache_read_tokens": 56789041,
+      "output_tokens": 1147752,
+      "total_cost_usd": 41.7544
+    },
+    "subagents_32_subtotal": {
+      "calls": 2583,
+      "input_tokens": 17469083,
+      "cache_read_tokens": 570032886,
+      "output_tokens": 5869809,
+      "total_cost_usd": 225.9593
+    },
+    "coordinator_train_window": {
+      "calls": 222,
+      "input_tokens": 1005293,
+      "cache_read_tokens": 73914851,
+      "output_tokens": 166529,
+      "total_cost_usd": 16.601
+    },
+    "total": {
+      "calls": 2805,
+      "input_tokens": 18474376,
+      "cache_read_tokens": 643947737,
+      "output_tokens": 6036338,
+      "total_cost_usd": 242.5604
+    }
+  },
+  "evaluation_stage": {
+    "frozen_policy_800_episodes": {
+      "calls": 0,
+      "input_tokens": 0,
+      "cache_read_tokens": 0,
+      "output_tokens": 0,
+      "total_cost_usd": 0.0,
+      "note": "Frozen Python policies make zero LLM/VLM API calls during held-out 800-episode evaluation."
+    },
+    "coordinator_eval_window": {
+      "calls": 138,
+      "input_tokens": 726891,
+      "cache_read_tokens": 30986505,
+      "output_tokens": 174684,
+      "total_cost_usd": 9.4489
+    }
+  },
+  "independent_official_audit": {
+    "calls": 32,
+    "input_tokens": 388444,
+    "cache_read_tokens": 7570935,
+    "output_tokens": 87076,
+    "total_cost_usd": 3.6071
+  },
+  "per_task_training": {
+    "BinFill": {
+      "trainer": {
+        "calls": 86,
+        "input_tokens": 482718,
+        "cache_read_tokens": 21170827,
+        "output_tokens": 236595,
+        "total_cost_usd": 8.1727
+      },
+      "blind_auditor": {
+        "calls": 19,
+        "input_tokens": 329168,
+        "cache_read_tokens": 3028820,
+        "output_tokens": 74123,
+        "total_cost_usd": 2.5537
+      },
+      "combined": {
+        "calls": 105,
+        "input_tokens": 811886,
+        "cache_read_tokens": 24199647,
+        "output_tokens": 310718,
+        "total_cost_usd": 10.7264
+      }
+    },
+    "ButtonUnmask": {
+      "trainer": {
+        "calls": 95,
+        "input_tokens": 456043,
+        "cache_read_tokens": 21439346,
+        "output_tokens": 209279,
+        "total_cost_usd": 7.7232
+      },
+      "blind_auditor": {
+        "calls": 22,
+        "input_tokens": 208278,
+        "cache_read_tokens": 2549002,
+        "output_tokens": 51977,
+        "total_cost_usd": 1.7868
+      },
+      "combined": {
+        "calls": 117,
+        "input_tokens": 664321,
+        "cache_read_tokens": 23988348,
+        "output_tokens": 261256,
+        "total_cost_usd": 9.5101
+      }
+    },
+    "ButtonUnmaskSwap": {
+      "trainer": {
+        "calls": 195,
+        "input_tokens": 925303,
+        "cache_read_tokens": 40276985,
+        "output_tokens": 365053,
+        "total_cost_usd": 14.2933
+      },
+      "blind_auditor": {
+        "calls": 30,
+        "input_tokens": 299368,
+        "cache_read_tokens": 5239297,
+        "output_tokens": 75033,
+        "total_cost_usd": 2.8095
+      },
+      "combined": {
+        "calls": 225,
+        "input_tokens": 1224671,
+        "cache_read_tokens": 45516282,
+        "output_tokens": 440086,
+        "total_cost_usd": 17.1027
+      }
+    },
+    "InsertPeg": {
+      "trainer": {
+        "calls": 82,
+        "input_tokens": 472424,
+        "cache_read_tokens": 19486222,
+        "output_tokens": 254978,
+        "total_cost_usd": 8.1649
+      },
+      "blind_auditor": {
+        "calls": 19,
+        "input_tokens": 270455,
+        "cache_read_tokens": 2609608,
+        "output_tokens": 72827,
+        "total_cost_usd": 2.2952
+      },
+      "combined": {
+        "calls": 101,
+        "input_tokens": 742879,
+        "cache_read_tokens": 22095830,
+        "output_tokens": 327805,
+        "total_cost_usd": 10.4601
+      }
+    },
+    "MoveCube": {
+      "trainer": {
+        "calls": 151,
+        "input_tokens": 891188,
+        "cache_read_tokens": 35010898,
+        "output_tokens": 439535,
+        "total_cost_usd": 14.5182
+      },
+      "blind_auditor": {
+        "calls": 32,
+        "input_tokens": 446607,
+        "cache_read_tokens": 7807647,
+        "output_tokens": 80466,
+        "total_cost_usd": 3.718
+      },
+      "combined": {
+        "calls": 183,
+        "input_tokens": 1337795,
+        "cache_read_tokens": 42818545,
+        "output_tokens": 520001,
+        "total_cost_usd": 18.2362
+      }
+    },
+    "PatternLock": {
+      "trainer": {
+        "calls": 75,
+        "input_tokens": 597749,
+        "cache_read_tokens": 15301207,
+        "output_tokens": 214077,
+        "total_cost_usd": 7.2996
+      },
+      "blind_auditor": {
+        "calls": 18,
+        "input_tokens": 273399,
+        "cache_read_tokens": 2298582,
+        "output_tokens": 70054,
+        "total_cost_usd": 2.2158
+      },
+      "combined": {
+        "calls": 93,
+        "input_tokens": 871148,
+        "cache_read_tokens": 17599789,
+        "output_tokens": 284131,
+        "total_cost_usd": 9.5154
+      }
+    },
+    "PickHighlight": {
+      "trainer": {
+        "calls": 280,
+        "input_tokens": 1363052,
+        "cache_read_tokens": 68173766,
+        "output_tokens": 397570,
+        "total_cost_usd": 20.2788
+      },
+      "blind_auditor": {
+        "calls": 23,
+        "input_tokens": 560651,
+        "cache_read_tokens": 3706430,
+        "output_tokens": 81857,
+        "total_cost_usd": 3.4658
+      },
+      "combined": {
+        "calls": 303,
+        "input_tokens": 1923703,
+        "cache_read_tokens": 71880196,
+        "output_tokens": 479427,
+        "total_cost_usd": 23.7445
+      }
+    },
+    "PickXtimes": {
+      "trainer": {
+        "calls": 108,
+        "input_tokens": 1004766,
+        "cache_read_tokens": 25235316,
+        "output_tokens": 229633,
+        "total_cost_usd": 10.2441
+      },
+      "blind_auditor": {
+        "calls": 26,
+        "input_tokens": 321229,
+        "cache_read_tokens": 4422117,
+        "output_tokens": 78774,
+        "total_cost_usd": 2.8086
+      },
+      "combined": {
+        "calls": 134,
+        "input_tokens": 1325995,
+        "cache_read_tokens": 29657433,
+        "output_tokens": 308407,
+        "total_cost_usd": 13.0527
+      }
+    },
+    "RouteStick": {
+      "trainer": {
+        "calls": 199,
+        "input_tokens": 1603430,
+        "cache_read_tokens": 44947979,
+        "output_tokens": 498823,
+        "total_cost_usd": 19.0348
+      },
+      "blind_auditor": {
+        "calls": 23,
+        "input_tokens": 422215,
+        "cache_read_tokens": 4255174,
+        "output_tokens": 86730,
+        "total_cost_usd": 3.2059
+      },
+      "combined": {
+        "calls": 222,
+        "input_tokens": 2025645,
+        "cache_read_tokens": 49203153,
+        "output_tokens": 585553,
+        "total_cost_usd": 22.2407
+      }
+    },
+    "StopCube": {
+      "trainer": {
+        "calls": 99,
+        "input_tokens": 473876,
+        "cache_read_tokens": 22778276,
+        "output_tokens": 233498,
+        "total_cost_usd": 8.3408
+      },
+      "blind_auditor": {
+        "calls": 21,
+        "input_tokens": 319523,
+        "cache_read_tokens": 2821378,
+        "output_tokens": 69542,
+        "total_cost_usd": 2.4249
+      },
+      "combined": {
+        "calls": 120,
+        "input_tokens": 793399,
+        "cache_read_tokens": 25599654,
+        "output_tokens": 303040,
+        "total_cost_usd": 10.7657
+      }
+    },
+    "SwingXtimes": {
+      "trainer": {
+        "calls": 134,
+        "input_tokens": 779582,
+        "cache_read_tokens": 32391901,
+        "output_tokens": 248487,
+        "total_cost_usd": 10.9248
+      },
+      "blind_auditor": {
+        "calls": 22,
+        "input_tokens": 295741,
+        "cache_read_tokens": 3515248,
+        "output_tokens": 68883,
+        "total_cost_usd": 2.4478
+      },
+      "combined": {
+        "calls": 156,
+        "input_tokens": 1075323,
+        "cache_read_tokens": 35907149,
+        "output_tokens": 317370,
+        "total_cost_usd": 13.3726
+      }
+    },
+    "VideoPlaceButton": {
+      "trainer": {
+        "calls": 125,
+        "input_tokens": 553750,
+        "cache_read_tokens": 30975541,
+        "output_tokens": 275888,
+        "total_cost_usd": 10.4459
+      },
+      "blind_auditor": {
+        "calls": 23,
+        "input_tokens": 247146,
+        "cache_read_tokens": 2967077,
+        "output_tokens": 65874,
+        "total_cost_usd": 2.1746
+      },
+      "combined": {
+        "calls": 148,
+        "input_tokens": 800896,
+        "cache_read_tokens": 33942618,
+        "output_tokens": 341762,
+        "total_cost_usd": 12.6205
+      }
+    },
+    "VideoPlaceOrder": {
+      "trainer": {
+        "calls": 234,
+        "input_tokens": 956691,
+        "cache_read_tokens": 52010906,
+        "output_tokens": 427621,
+        "total_cost_usd": 17.086
+      },
+      "blind_auditor": {
+        "calls": 19,
+        "input_tokens": 275470,
+        "cache_read_tokens": 2358959,
+        "output_tokens": 60728,
+        "total_cost_usd": 2.0912
+      },
+      "combined": {
+        "calls": 253,
+        "input_tokens": 1232161,
+        "cache_read_tokens": 54369865,
+        "output_tokens": 488349,
+        "total_cost_usd": 19.1772
+      }
+    },
+    "VideoRepick": {
+      "trainer": {
+        "calls": 127,
+        "input_tokens": 549605,
+        "cache_read_tokens": 32283692,
+        "output_tokens": 235021,
+        "total_cost_usd": 10.0167
+      },
+      "blind_auditor": {
+        "calls": 18,
+        "input_tokens": 381871,
+        "cache_read_tokens": 1794148,
+        "output_tokens": 62737,
+        "total_cost_usd": 2.3558
+      },
+      "combined": {
+        "calls": 145,
+        "input_tokens": 931476,
+        "cache_read_tokens": 34077840,
+        "output_tokens": 297758,
+        "total_cost_usd": 12.3725
+      }
+    },
+    "VideoUnmask": {
+      "trainer": {
+        "calls": 118,
+        "input_tokens": 497143,
+        "cache_read_tokens": 23694756,
+        "output_tokens": 220131,
+        "total_cost_usd": 8.3476
+      },
+      "blind_auditor": {
+        "calls": 18,
+        "input_tokens": 378331,
+        "cache_read_tokens": 2209270,
+        "output_tokens": 71754,
+        "total_cost_usd": 2.5427
+      },
+      "combined": {
+        "calls": 136,
+        "input_tokens": 875474,
+        "cache_read_tokens": 25904026,
+        "output_tokens": 291885,
+        "total_cost_usd": 10.8903
+      }
+    },
+    "VideoUnmaskSwap": {
+      "trainer": {
+        "calls": 112,
+        "input_tokens": 521843,
+        "cache_read_tokens": 28066227,
+        "output_tokens": 235868,
+        "total_cost_usd": 9.3135
+      },
+      "blind_auditor": {
+        "calls": 30,
+        "input_tokens": 310468,
+        "cache_read_tokens": 5206284,
+        "output_tokens": 76393,
+        "total_cost_usd": 2.8582
+      },
+      "combined": {
+        "calls": 142,
+        "input_tokens": 832311,
+        "cache_read_tokens": 33272511,
+        "output_tokens": 312261,
+        "total_cost_usd": 12.1717
+      }
+    }
+  }
+}

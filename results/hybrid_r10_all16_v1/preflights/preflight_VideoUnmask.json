@@ -1,0 +1,23 @@
+{
+  "checks": {
+    "demos_checked": 1,
+    "demos_clean": true,
+    "demos_hashes": {
+      "record_dataset_VideoUnmask.h5": "77ba7f107b4d945a280f5a904e89cd2128fd0fc68dc4a3d2d891d5444d131ed3"
+    },
+    "forbidden_paths_absent": true,
+    "mountinfo_clean": true,
+    "mountinfo_hits": [],
+    "network_detail": "outbound TCP blocked (OSError: 101)",
+    "network_isolated": true,
+    "present_forbidden_paths": [],
+    "public_docs_count": 9,
+    "public_docs_verified": true,
+    "robomme_plus_unimportable": true
+  },
+  "failures": [],
+  "passed": true,
+  "platform": "linux",
+  "python": "/opt/poliact-env/bin/python",
+  "timestamp": "2026-12-10T21:41:52.441162+00:00"
+}

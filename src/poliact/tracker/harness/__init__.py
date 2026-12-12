@@ -1,0 +1,66 @@
+"""Multi-view, multi-species RGB-D tracking harness: sessions, skills, protocol, rendering, and adapter."""
+from .adapter import (
+    PoliActKernelAdapter,
+    attach_to_context,
+    build_shared_session_manager,
+    register_poliact_backend,
+)
+from .offline_sweep import run_episode_spec_group, sweep_specs_offline
+from .protocol import (
+    EntitySeed,
+    EntityState,
+    FrameStamp,
+    KinematicHistory,
+    MultiSessionQueryResult,
+    QueryResult,
+    TrackSample,
+    TrackerBackend,
+    VALID_PHASES,
+    VALID_VISIBILITIES,
+    build_backend,
+    frame_stamp_of,
+    is_tracker_backend,
+    parse_qualified_track_id,
+    qualify_track_id,
+    register_backend,
+    registered_backends,
+    to_plain,
+    unregister_backend,
+)
+from .render import compose_strip, render_tracks
+from .session import SessionManager, TrackingSession
+from .skills import SkillOutput, TrackingSkillPack
+
+__all__ = [
+    "EntitySeed",
+    "EntityState",
+    "FrameStamp",
+    "KinematicHistory",
+    "MultiSessionQueryResult",
+    "PoliActKernelAdapter",
+    "QueryResult",
+    "SessionManager",
+    "SkillOutput",
+    "TrackSample",
+    "TrackerBackend",
+    "TrackingSession",
+    "TrackingSkillPack",
+    "VALID_PHASES",
+    "VALID_VISIBILITIES",
+    "attach_to_context",
+    "build_backend",
+    "build_shared_session_manager",
+    "compose_strip",
+    "frame_stamp_of",
+    "is_tracker_backend",
+    "parse_qualified_track_id",
+    "qualify_track_id",
+    "register_backend",
+    "register_poliact_backend",
+    "registered_backends",
+    "render_tracks",
+    "run_episode_spec_group",
+    "sweep_specs_offline",
+    "to_plain",
+    "unregister_backend",
+]

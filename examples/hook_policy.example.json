@@ -1,0 +1,38 @@
+{
+  "enabled": true,
+  "workspace_root": "/path/to/workspaces",
+  "audit_root": "/path/to/audit",
+  "allowed_read_roots": [
+    "/path/to/workspaces/BinFill"
+  ],
+  "allowed_write_roots": [
+    "/path/to/workspaces/BinFill"
+  ],
+  "allowed_mcp_servers": [
+    "poliact-sandbox"
+  ],
+  "allowed_command_prefixes": [
+    "/path/to/bin/poliact-sandbox-BinFill"
+  ],
+  "operator_conversation_ids": [],
+  "enforced_conversation_ids": [
+    "<task-session-id>"
+  ],
+  "conversation_scopes": {
+    "<task-session-id>": {
+      "workspace_root": "/path/to/workspaces/BinFill",
+      "allowed_read_roots": [
+        "/path/to/workspaces/BinFill"
+      ],
+      "allowed_write_roots": [
+        "/path/to/workspaces/BinFill"
+      ],
+      "allowed_command_prefixes": [
+        "/path/to/bin/poliact-sandbox-BinFill"
+      ]
+    }
+  },
+  "deny_web_search": true,
+  "deny_browser_subagent": true,
+  "deny_bypass_sandbox": true
+}

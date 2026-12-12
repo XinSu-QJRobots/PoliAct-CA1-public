@@ -1,0 +1,11 @@
+{
+  "mode": "local",
+  "study_root": "/srv/poliact/studies/study_v1",
+  "workspace": "/srv/poliact/studies/study_v1/workspaces/BinFill",
+  "audit_root": "/srv/poliact/studies/study_v1/audit",
+  "python_env": "/srv/poliact/runtime/sandbox_venv",
+  "python_base": "/srv/poliact/runtime/python-base",
+  "bwrap_bin": "bwrap",
+  "use_bwrap": true,
+  "require_code_audit_gate": true
+}

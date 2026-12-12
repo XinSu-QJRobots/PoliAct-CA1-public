@@ -1,0 +1,37 @@
+# Python build and cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Credentials, runtime outputs, study artifacts, and datasets
+.env
+*.key
+*.pem
+.sandbox_cache/
+outputs/
+runs/
+studies/
+artifacts/
+*.sqlite3
+!results/**/*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.h5
+*.hdf5
+*.mp4
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db

@@ -1,0 +1,173 @@
+{
+  "audited_at": "2026-12-11T03:20:42.786350+00:00",
+  "check1": {
+    "audit_event_files": [
+      "events.jsonl",
+      "agent_hook_events.jsonl"
+    ],
+    "audit_events": 17084,
+    "blocked_tool_attempts": 4,
+    "issues": [],
+    "preflight_files": 16,
+    "preflight_passed": 16,
+    "status": "PASS"
+  },
+  "check2": {
+    "budget": 10,
+    "frozen": true,
+    "issues": [],
+    "passed": true,
+    "per_task": {
+      "BinFill": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "ButtonUnmask": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "ButtonUnmaskSwap": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "InsertPeg": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "MoveCube": {
+        "budget": 10,
+        "reconciled": 10,
+        "starts": 10,
+        "unfinished": 0,
+        "valid_seeds": 10
+      },
+      "PatternLock": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "PickHighlight": {
+        "budget": 10,
+        "reconciled": 10,
+        "starts": 10,
+        "unfinished": 0,
+        "valid_seeds": 10
+      },
+      "PickXtimes": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "RouteStick": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "StopCube": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "SwingXtimes": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "VideoPlaceButton": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "VideoPlaceOrder": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "VideoRepick": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "VideoUnmask": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "VideoUnmaskSwap": {
+        "budget": 10,
+        "reconciled": 10,
+        "starts": 10,
+        "unfinished": 0,
+        "valid_seeds": 10
+      }
+    },
+    "setting": "demo&interaction",
+    "status": "PASS",
+    "total_starts": 123
+  },
+  "check3": {
+    "code_hash_mismatches": 0,
+    "evaluated_episodes": 800,
+    "frozen_info": {
+      "code_sha256": "146e36f94e86a3a92c4ee2464cc60f6586b01e133c8c9aa3f3b6c34ca0979377",
+      "development_attempt_count": 123,
+      "development_starts_after_freeze": 0,
+      "episodes_per_task": 50,
+      "framework_sha256": "b9a5fac8eb6774382215db9db65df23f9e8824ac6ca8714c67115912e6998532",
+      "policies_sha256": "dbd8b06037917bdaae8927e81407ea5abd9b3fe52aadaba4b0611f689eb430d2",
+      "tasks": [
+        "BinFill",
+        "ButtonUnmask",
+        "ButtonUnmaskSwap",
+        "InsertPeg",
+        "MoveCube",
+        "PatternLock",
+        "PickHighlight",
+        "PickXtimes",
+        "RouteStick",
+        "StopCube",
+        "SwingXtimes",
+        "VideoPlaceButton",
+        "VideoPlaceOrder",
+        "VideoRepick",
+        "VideoUnmask",
+        "VideoUnmaskSwap"
+      ],
+      "verified": true
+    },
+    "issues": [],
+    "status": "PASS"
+  },
+  "overall_verdict": "PASS",
+  "study_root": "<REMOTE_ROOT>/studies/all16_v1"
+}
