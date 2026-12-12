@@ -141,7 +141,9 @@ def test_repository_open_source_cleanliness() -> None:
     )
     forbidden_cs = re.compile(r"\b(TODO|FIXME|HACK)\b")
     forbidden_secrets = re.compile(
-        r"(-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|"
+        r"(/Users/|/home/|/data/shared_folder|"
+        r"\b(?:\d{1,3}\.){3}\d{1,3}\b|"
+        r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|"
         r"sk-[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{30,}|ghp_[A-Za-z0-9]{20,})",
         re.I,
     )
@@ -160,12 +162,15 @@ def test_repository_open_source_cleanliness() -> None:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        # Archived official run results/audit reports and root SUBMISSION.md legitimately record exact
-        # model/auditor metadata; still enforce strict secret-free hygiene on them.
+        # Archived official run results, immutable frozen solutions, SUBMISSION.md, and root README.md
+        # legitimately record exact model/agent/auditor metadata (and immutable generated code identifiers
+        # such as `self.cursor`); still enforce strict secret, personal-path, and hardcoded-IP hygiene.
         rel_path = path.relative_to(repo_root)
-        if "results" in rel_path.parts or rel_path.as_posix() == "SUBMISSION.md":
+        if any(p in rel_path.parts for p in ("results", "solutions")) or rel_path.as_posix() in {"SUBMISSION.md", "README.md"}:
             for lineno, line in enumerate(text.splitlines(), 1):
                 for m in forbidden_secrets.finditer(line):
+                    if m.group(0) in allowed_ips:
+                        continue
                     hits.append(f"{path.relative_to(repo_root)}:{lineno}: [{m.group(0)}] {line.strip()[:120]}")
             continue
         for lineno, line in enumerate(text.splitlines(), 1):

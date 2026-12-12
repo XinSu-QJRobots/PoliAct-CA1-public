@@ -1,0 +1,31 @@
+{
+  "code_sha256": "ecd855b9f3b512bad28e196a65775f739428f2743c124aa9289ba61f62c30be0",
+  "development_attempt_count": 130,
+  "episodes_per_task": 50,
+  "external_dependencies": {},
+  "format_version": 1,
+  "framework_file_count": 63,
+  "framework_sha256": "9da0ddafeda183f024eb89430c8e2506acac75560277726c372b6a189042a998",
+  "frozen_at": "2026-12-12T11:37:46.424094+00:00",
+  "policies_file_count": 59,
+  "policies_sha256": "701884baa7cc4cfb738fe70a7dfd4ff8c362819cfb6fa5ad497289863f666fd4",
+  "study_root": "<REMOTE_ROOT>/studies/ca1_codex_v1",
+  "tasks": [
+    "BinFill",
+    "ButtonUnmask",
+    "ButtonUnmaskSwap",
+    "InsertPeg",
+    "MoveCube",
+    "PatternLock",
+    "PickHighlight",
+    "PickXtimes",
+    "RouteStick",
+    "StopCube",
+    "SwingXtimes",
+    "VideoPlaceButton",
+    "VideoPlaceOrder",
+    "VideoRepick",
+    "VideoUnmask",
+    "VideoUnmaskSwap"
+  ]
+}

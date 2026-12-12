@@ -1,0 +1,173 @@
+{
+  "audited_at": "2026-12-12T13:25:31.667061+00:00",
+  "check1": {
+    "audit_event_files": [
+      "events.jsonl",
+      "agent_hook_events.jsonl"
+    ],
+    "audit_events": 26695,
+    "blocked_tool_attempts": 0,
+    "issues": [],
+    "preflight_files": 16,
+    "preflight_passed": 16,
+    "status": "PASS"
+  },
+  "check2": {
+    "budget": 10,
+    "frozen": true,
+    "issues": [],
+    "passed": true,
+    "per_task": {
+      "BinFill": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "ButtonUnmask": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "ButtonUnmaskSwap": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "InsertPeg": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "MoveCube": {
+        "budget": 10,
+        "reconciled": 10,
+        "starts": 10,
+        "unfinished": 0,
+        "valid_seeds": 10
+      },
+      "PatternLock": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "PickHighlight": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "PickXtimes": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "RouteStick": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "StopCube": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "SwingXtimes": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "VideoPlaceButton": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "VideoPlaceOrder": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "VideoRepick": {
+        "budget": 10,
+        "reconciled": 6,
+        "starts": 6,
+        "unfinished": 0,
+        "valid_seeds": 6
+      },
+      "VideoUnmask": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      },
+      "VideoUnmaskSwap": {
+        "budget": 10,
+        "reconciled": 9,
+        "starts": 9,
+        "unfinished": 0,
+        "valid_seeds": 9
+      }
+    },
+    "setting": "demo&interaction",
+    "status": "PASS",
+    "total_starts": 130
+  },
+  "check3": {
+    "code_hash_mismatches": 0,
+    "evaluated_episodes": 800,
+    "frozen_info": {
+      "code_sha256": "ecd855b9f3b512bad28e196a65775f739428f2743c124aa9289ba61f62c30be0",
+      "development_attempt_count": 130,
+      "development_starts_after_freeze": 0,
+      "episodes_per_task": 50,
+      "framework_sha256": "9da0ddafeda183f024eb89430c8e2506acac75560277726c372b6a189042a998",
+      "policies_sha256": "701884baa7cc4cfb738fe70a7dfd4ff8c362819cfb6fa5ad497289863f666fd4",
+      "tasks": [
+        "BinFill",
+        "ButtonUnmask",
+        "ButtonUnmaskSwap",
+        "InsertPeg",
+        "MoveCube",
+        "PatternLock",
+        "PickHighlight",
+        "PickXtimes",
+        "RouteStick",
+        "StopCube",
+        "SwingXtimes",
+        "VideoPlaceButton",
+        "VideoPlaceOrder",
+        "VideoRepick",
+        "VideoUnmask",
+        "VideoUnmaskSwap"
+      ],
+      "verified": true
+    },
+    "issues": [],
+    "status": "PASS"
+  },
+  "overall_verdict": "PASS",
+  "study_root": "<REMOTE_ROOT>/studies/ca1_codex_v1"
+}

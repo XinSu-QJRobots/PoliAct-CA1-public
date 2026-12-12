@@ -1,0 +1,415 @@
+{
+  "accounting_version": 2,
+  "budget": 10,
+  "created_at": "2026-12-12T04:50:03.081269+00:00",
+  "method": "PoliAct-CA1",
+  "setting": "demo&interaction",
+  "source_fingerprint_sha256": "b34d910c7a8a8153145a88403826fb5427a076b766766d4f6edad0f6f7fd1a72",
+  "tasks": [
+    "BinFill",
+    "ButtonUnmask",
+    "ButtonUnmaskSwap",
+    "InsertPeg",
+    "MoveCube",
+    "PatternLock",
+    "PickHighlight",
+    "PickXtimes",
+    "RouteStick",
+    "StopCube",
+    "SwingXtimes",
+    "VideoPlaceButton",
+    "VideoPlaceOrder",
+    "VideoRepick",
+    "VideoUnmask",
+    "VideoUnmaskSwap"
+  ],
+  "training_episodes": {
+    "BinFill": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1380945633,
+        "suite": "counting"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1332058911,
+        "suite": "counting"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1097242262,
+        "suite": "counting"
+      }
+    ],
+    "ButtonUnmask": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1567058032,
+        "suite": "permanence"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 2043653783,
+        "suite": "permanence"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1878721550,
+        "suite": "permanence"
+      }
+    ],
+    "ButtonUnmaskSwap": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 149013089,
+        "suite": "permanence"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 438646560,
+        "suite": "permanence"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1157842054,
+        "suite": "permanence"
+      }
+    ],
+    "InsertPeg": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1365734056,
+        "suite": "imitation"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 2135389715,
+        "suite": "imitation"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 2082027877,
+        "suite": "imitation"
+      }
+    ],
+    "MoveCube": [
+      {
+        "control_freq": 20,
+        "difficulty": null,
+        "episode": 0,
+        "seed": 2026106945,
+        "suite": "imitation",
+        "variant": "hook"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": null,
+        "episode": 1,
+        "seed": 2026201903,
+        "suite": "imitation",
+        "variant": "poke"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": null,
+        "episode": 2,
+        "seed": 2026301906,
+        "suite": "imitation",
+        "variant": "scoop"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": null,
+        "episode": 3,
+        "seed": 2027403934,
+        "suite": "imitation",
+        "variant": "ball"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": null,
+        "episode": 4,
+        "seed": 2026522092,
+        "suite": "imitation",
+        "variant": "cue"
+      }
+    ],
+    "PatternLock": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1223285224,
+        "suite": "imitation"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1583389125,
+        "suite": "imitation"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 760060850,
+        "suite": "imitation"
+      }
+    ],
+    "PickHighlight": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1115689320,
+        "suite": "reference"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1794738199,
+        "suite": "reference"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1650955332,
+        "suite": "reference"
+      }
+    ],
+    "PickXtimes": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 2083218884,
+        "suite": "counting"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1702144992,
+        "suite": "counting"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1646712862,
+        "suite": "counting"
+      }
+    ],
+    "RouteStick": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1882199712,
+        "suite": "imitation"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1178335854,
+        "suite": "imitation"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1822726029,
+        "suite": "imitation"
+      }
+    ],
+    "StopCube": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1085639442,
+        "suite": "counting"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1705263663,
+        "suite": "counting"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1637987667,
+        "suite": "counting"
+      }
+    ],
+    "SwingXtimes": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1133203492,
+        "suite": "counting"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1822653288,
+        "suite": "counting"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1369628921,
+        "suite": "counting"
+      }
+    ],
+    "VideoPlaceButton": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1155046303,
+        "suite": "reference"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1911834806,
+        "suite": "reference"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1073749011,
+        "suite": "reference"
+      }
+    ],
+    "VideoPlaceOrder": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1834444142,
+        "suite": "reference"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1775545447,
+        "suite": "reference"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 2124331336,
+        "suite": "reference"
+      }
+    ],
+    "VideoRepick": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1470886341,
+        "suite": "reference"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1284088509,
+        "suite": "reference"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1863484279,
+        "suite": "reference"
+      }
+    ],
+    "VideoUnmask": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1656454887,
+        "suite": "permanence"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1751945273,
+        "suite": "permanence"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1497627596,
+        "suite": "permanence"
+      }
+    ],
+    "VideoUnmaskSwap": [
+      {
+        "control_freq": 20,
+        "difficulty": "easy",
+        "episode": 0,
+        "seed": 1243015950,
+        "suite": "permanence"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "medium",
+        "episode": 1,
+        "seed": 1900429819,
+        "suite": "permanence"
+      },
+      {
+        "control_freq": 20,
+        "difficulty": "hard",
+        "episode": 2,
+        "seed": 1618074148,
+        "suite": "permanence"
+      }
+    ]
+  }
+}

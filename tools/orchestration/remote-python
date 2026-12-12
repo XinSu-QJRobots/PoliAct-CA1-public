@@ -1,0 +1,12 @@
+#!/bin/sh
+# The host venv may have an editable installation from another checkout.
+set -eu
+root=$(CDPATH= cd -P "$(dirname "$0")/../.." && pwd -P)
+python="$(dirname "$root")/runtime/host_venv/bin/python"
+if [ ! -x "$python" ] || [ ! -f "$root/src/poliact_harness/cli.py" ]; then
+    printf '%s\n' "Missing sibling runtime/host_venv or harness checkout" >&2
+    exit 1
+fi
+export PYTHONPATH="$root/src" PYTHONDONTWRITEBYTECODE=1
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+exec "$python" -B -P -s "$@"
