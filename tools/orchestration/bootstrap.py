@@ -1,0 +1,166 @@
+"""Create and verify host-owned per-study inputs. No client or simulator is run here."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import sys
+from typing import Any
+
+from poliact_harness import TASKS
+from poliact_harness._ipc import atomic_write_bytes, utc_now
+from poliact_harness.materials import sha256_file
+
+ROOT = Path(__file__).resolve().parents[2]
+PUBLIC = {
+    "README.md": "src/robomme_plus/README.md",
+    "PUBLIC_RULES.md": "scripts/plus_eval/benchmark_io/prompts/current/PUBLIC_RULES.md",
+}
+COMMON = {"UNIVERSAL_PROMPT.md": "prompts/UNIVERSAL_PROMPT.md",
+          "FRAMEWORK_API.md": "docs/FRAMEWORK_API.md"}
+ROLES = {"trainer": "SUBAGENT_SYSTEM_PROMPT.md", "auditor": "CODE_AUDITOR_SYSTEM_PROMPT.md"}
+STAGE1, MID, STAGE2 = "stage1_pre_plus", "stage2_mid", "stage2_pre_freeze"
+MAX_SLOTS = 6
+OFFLINE_WORKERS = 20
+ORIGINAL_WORKERS = 12
+PLUS_WORKERS = 5
+
+
+def read(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def save(path: Path, data: Any) -> None:
+    atomic_write_bytes(path, (json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode())
+
+
+def fingerprint() -> str:
+    files = sorted(p for d in ("src/poliact", "src/poliact_harness", "prompts")
+                   for p in (ROOT / d).rglob("*") if p.is_file() and p.suffix in (".py", ".md"))
+    entries = {str(p.relative_to(ROOT)): sha256_file(p) for p in files}
+    return hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()
+
+
+def transport(template: dict, run: Path, task: str) -> dict:
+    mode = template["mode"]
+    if mode == "ssh":
+        keys = {"ssh_host", "ssh_user", "ssh_port", "remote_python", "remote_study_root"}
+        cfg = {k: template[k] for k in keys}
+        for k in ("identity_file", "known_hosts", "host_key_alias", "use_keychain"):
+            if k in template:
+                cfg[k] = template[k]
+        for key in ("remote_python", "remote_study_root"):
+            if not re.fullmatch(r"/[a-zA-Z0-9_./+-]+", cfg[key]) or ".." in Path(cfg[key]).parts:
+                raise ValueError(f"Invalid {key}")
+        if Path(cfg["remote_study_root"]).name != run.name:
+            raise ValueError("Remote study and local run must have the same study name")
+        for k in ("ssh_host", "ssh_user"):
+            if not re.fullmatch(r"[\w][\w.-]*", cfg[k]):
+                raise ValueError(f"Invalid {k}")
+        # Short unique socket names, including on hosts with a small sun_path.
+        digest = hashlib.sha256(f"{run}:{task}".encode()).hexdigest()[:24]
+        cfg["control_path"] = str(Path(template.get("socket_dir", run / "sockets")).resolve() / digest)
+        if len(os.fsencode(cfg["control_path"])) >= 103:
+            raise ValueError("Specify a shorter, private socket_dir")
+    elif mode == "local":
+        study = Path(template["study_root"]).resolve()
+        if study.name != run.name or study.is_relative_to(run) or run.is_relative_to(study):
+            raise ValueError("Use separate study and controller roots with identical study names")
+        cfg = {"study_root": str(study), "use_bwrap": True}
+        for k in ("runtime_root", "python_env", "python_base", "bwrap_bin"):
+            if k in template:
+                cfg[k] = template[k]
+    else:
+        raise ValueError("mode must be local or ssh")
+    if template.get("require_code_audit_gate", True) is not True or template.get("use_bwrap", True) is not True:
+        raise ValueError("The sandbox and blind review must remain enabled")
+    cfg.update(mode=mode, workspace=str(run / "workspaces" / task),
+               audit_root=str(run / "audit_local"), require_code_audit_gate=True,
+               offline_workers=int(template.get("offline_workers", OFFLINE_WORKERS)))
+    if cfg["offline_workers"] < 1:
+        raise ValueError("offline_workers must be positive")
+    return cfg
+
+
+def initialize(run: Path, *, tasks: list[str], benchmark: Path, template: dict,
+               client: Path, model: str, effort: str | None = None) -> None:
+    run = run.resolve()
+    if run.is_relative_to(ROOT) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", run.name):
+        raise ValueError("Use a fresh external run path with a simple study name")
+    if not tasks or len(set(tasks)) != len(tasks) or not set(tasks) <= set(TASKS):
+        raise ValueError("Expected unique, supported tasks")
+    client = client.resolve(strict=True)
+    if not client.is_file() or not os.access(client, os.X_OK) or not model.strip():
+        raise ValueError("An executable client and explicit model are required")
+    # A launcher that forces the user's global home would re-introduce shared history and hooks.
+    with client.open("rb") as handle:
+        header = handle.read(16384)
+    if header.startswith(b"#!") and re.search(rb"\bCODEX_HOME\s*=", header):
+        raise ValueError("Use the direct CLI executable, not a wrapper that overrides CODEX_HOME")
+    bridges = {t: transport(template, run, t) for t in tasks}
+    run.mkdir(mode=0o700, parents=True, exist_ok=False)
+    for name in ("controls", "audit_local", "sockets", "bindings", "client-home"):
+        (run / name).mkdir(mode=0o700)
+    pinned: dict[str, str] = {}
+
+    def pin(dest: Path, data: bytes, mode: int = 0o444) -> None:
+        atomic_write_bytes(dest, data)
+        dest.chmod(mode)
+        pinned[str(dest.relative_to(run))] = sha256_file(dest)
+
+    for name, path in PUBLIC.items():
+        pin(run / "auditor_docs" / name, (benchmark / path).read_bytes())
+    for name, path in COMMON.items():
+        pin(run / "auditor_docs" / name, (ROOT / path).read_bytes())
+    for role, source in ROLES.items():
+        pin(run / "controls" / f"{role}.md", (ROOT / "prompts" / source).read_bytes())
+
+    from .session import SCHEMA
+    pin(run / "controls" / "action.json", json.dumps(SCHEMA).encode())
+    for task in tasks:
+        ws = run / "workspaces" / task
+        (ws / "policies" / task).mkdir(parents=True)
+        for name, path in COMMON.items():
+            pin(ws / name, (ROOT / path).read_bytes())
+        guide = f"TASK_GUIDE_{task}.md"
+        pin(ws / guide, (ROOT / "prompts/task_guides" / guide).read_bytes())
+        for role in ROLES:
+            (run / "clients" / task / role).mkdir(parents=True)
+        config = run / "controls" / f"{task}.json"
+        pin(config, json.dumps(bridges[task], sort_keys=True, indent=2).encode())
+        # Host-only. The client never receives an executable, SSH config or shell.
+        argv = [sys.executable, "-B", "-m", "poliact_harness.cli", "sandbox-cli",
+                "--config", str(config), "--task", task, "--timeout-s", "900"]
+        script = "#!/bin/sh\nset -eu\nexport PYTHONPATH=" + shlex.quote(str(ROOT / "src"))
+        script += '\nexec ' + shlex.join(argv) + ' "$@"\n'
+        pin(run / "bin" / task, script.encode(), 0o555)
+        save(run / "state" / f"{task}.json", {
+            "task": task, "phase": "develop", "sessions": {}, "turns": 0, "used": 0,
+            "rejects": {}, "message": "Begin Stage 0.", "original": 0,
+        })
+    save(run / "manifest.json", {
+        "study": run.name, "tasks": tasks, "client": str(client), "model": model,
+        "effort": effort, "inputs": pinned, "created": utc_now(), "fingerprint": fingerprint(),
+    })
+    (run / "manifest.json").chmod(0o444)
+
+
+def verify(run: Path) -> dict:
+    manifest = read(run / "manifest.json")
+    if manifest["study"] != run.name or manifest["fingerprint"] != fingerprint():
+        raise ValueError("Study identity, framework or prompts changed")
+    verify_inputs(run, manifest)
+    return manifest
+
+
+def verify_inputs(run: Path, manifest: dict, task: str | None = None) -> None:
+    for name, digest in manifest["inputs"].items():
+        if task is not None and name.startswith(("workspaces/", "bin/")):
+            if not name.startswith(f"workspaces/{task}/") and name != f"bin/{task}":
+                continue
+        path = run / name
+        if path.resolve() != path or not path.is_file() or sha256_file(path) != digest:
+            raise ValueError(f"Modified or missing input: {name}")
