@@ -23,6 +23,10 @@ DEFAULT_FORBIDDEN_MOUNT_TOKENS: tuple[str, ...] = (
     "env_metadata/test",
     "attempts.sqlite3",
     "evaluation_attempts.sqlite3",
+    "ref_robomemarena",
+    "evaluation_benchmark",
+    "task2_26_reference_stage",
+    ".bddl",
 )
 
 

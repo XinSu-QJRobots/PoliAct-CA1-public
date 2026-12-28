@@ -113,8 +113,8 @@ def test_poliact_harness_import_graph_is_strict_dag() -> None:
 
 
 def test_poliact_zero_simulator_or_harness_imports() -> None:
-    """src/poliact must never import robomme, robomme_plus, mani_skill, or poliact_harness."""
-    forbidden = {"robomme", "robomme_plus", "mani_skill", "poliact_harness"}
+    """src/poliact must never import simulators or the evaluation harness."""
+    forbidden = {"robomme", "robomme_plus", "mani_skill", "poliact_harness", "mujoco", "robosuite", "libero", "bddl"}
     hits: list[str] = []
     for py_file in sorted(SRC_POLIACT.rglob("*.py")):
         tree = ast.parse(py_file.read_text(encoding="utf-8"))
@@ -136,7 +136,7 @@ def test_poliact_zero_task_names_or_internal_tags() -> None:
     task_pattern = re.compile(
         r"\b(BinFill|ButtonUnmask|ButtonUnmaskSwap|InsertPeg|MoveCube|PatternLock|"
         r"PickHighlight|PickXtimes|RouteStick|StopCube|SwingXtimes|"
-        r"VideoPlaceButton|VideoPlaceOrder|VideoRepick|VideoUnmask|VideoUnmaskSwap)\b"
+        r"VideoPlaceButton|VideoPlaceOrder|VideoRepick|VideoUnmask|VideoUnmaskSwap|T\d\d_[A-Za-z]+)\b"
     )
     tag_pattern = re.compile(r"(legacy_parameters|\bPG-SPT\b|\bR18\b|\bR31\b|\bR43\b|\bTODO\b|\bFIXME\b|\bHACK\b)")
     hits: list[str] = []

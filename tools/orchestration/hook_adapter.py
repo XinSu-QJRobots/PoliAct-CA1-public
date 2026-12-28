@@ -38,6 +38,7 @@ class Access:
         self.sid = state["sessions"][role]
         self.audit = AuditStore(run / "audit_local")
         self.blind = role == "auditor"
+        self.arena = state.get("benchmark") == "robomemarena"
         self.stage = state["phase"]
         if (role not in ROLES or self.blind != (self.stage == "review")
                 or (run / "bindings" / self.sid).read_text() != f"{self.task}/{role}"):
@@ -64,6 +65,9 @@ class Access:
 
     def tool(self, a: dict) -> tuple[str, dict]:
         op, rel = a["op"], a["path"]
+        if ((self.arena and op in ("plus-status", "run-original", "run-plus-train"))
+                or (not self.arena and op in ("sim-status", "run-sim"))):
+            raise Denied("Operation unavailable for this benchmark")
         if self.stage == "delivery" and op != "deliver":
             raise Denied("Only delivery is allowed after final PASS")
         if self.blind and op not in ("read", "scan", "record"):
@@ -91,7 +95,7 @@ class Access:
             args = ["exec", "--", "/opt/poliact-env/bin/python", rel]
             if not self.source(rel).is_file():
                 raise Denied("Write the sandbox script first")
-        elif op in ("run-original", "run-plus-train"):
+        elif op in ("run-original", "run-plus-train", "run-sim"):
             eps = a["episodes"]
             if not eps or len(eps) != len(set(eps)):
                 raise Denied("Provide unique, explicit episode indices")
@@ -99,9 +103,14 @@ class Access:
             args = [op, "--policy", f"policies/{self.task}", "--episodes", ",".join(map(str, eps)),
                     "--workers", str(workers)]
         elif op == "frame" and MEDIA.fullmatch(rel):
+            offset = a.get("offset")
+            if type(offset) is not int or offset < 0:
+                raise Denied("Frame offset must be a non-negative integer")
+            if self.arena:
+                rel = rel.removeprefix("rollouts/").removeprefix(f"{self.task}/")
             within(self.ws / ".sandbox_cache" / "rollouts", rel)
-            args = ["fetch-artifact", "--source", "rollouts", "--rel-path", rel]
-        elif op == "plus-status":
+            args = ["fetch-frame", "--source", "rollouts", "--rel-path", rel, "--offset", str(offset)]
+        elif op in ("plus-status", "sim-status"):
             args = [op]
         else:
             raise Denied("Unknown or malformed action")

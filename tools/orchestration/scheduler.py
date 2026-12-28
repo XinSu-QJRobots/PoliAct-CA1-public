@@ -1,4 +1,4 @@
-"""Six task workers, one active role per worker. One writer per study."""
+"""One active role per task worker. One writer per study."""
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -10,7 +10,7 @@ from pathlib import Path
 from poliact_harness._ipc import utc_now
 
 from . import driver, session
-from .bootstrap import MAX_SLOTS, read, save, verify, verify_inputs
+from .bootstrap import ARENA_MAX_SLOTS, MAX_SLOTS, read, save, verify, verify_inputs
 from .hook_adapter import Access, Denied
 
 
@@ -26,13 +26,14 @@ def exclusive(run: Path):
 
 def reconcile(run: Path, state: dict, data: dict) -> None:
     pending = state.get("pending")
-    if pending and pending["op"] == "run-plus-train":
+    if pending and pending["op"] in ("run-plus-train", "run-sim"):
         delta = data["used"] - state["used"]
         if not 0 <= delta <= pending["count"]:
             raise RuntimeError("Unexpected ledger delta after interruption")
         state["used"] = data["used"]
-        state["plus_success"] = sum(bool((a["outcome"] or {}).get("success")) for a in data["attempts"])
-        state["message"] = ("Interrupted Plus operation. Never replay the request automatically. "
+        if pending["op"] == "run-plus-train":
+            state["plus_success"] = sum(bool((a["outcome"] or {}).get("success")) for a in data["attempts"])
+        state["message"] = ("Interrupted simulation. Never replay the request automatically. "
                             "Use this reconciled ledger to decide what remains: " + json.dumps(data))
     elif state["used"] != data["used"]:
         raise RuntimeError("Controller and server ledgers disagree. Do not reset either ledger")
@@ -50,6 +51,8 @@ def reconcile(run: Path, state: dict, data: dict) -> None:
         else:
             state["message"] = ("Previous action interrupted: " + pending["op"]
                                 + ". Check current state before continuing.")
+    if state.get("benchmark") == "robomemarena":
+        driver.update_sim_stats(state, data)
     state.pop("pending", None)
 
 
@@ -109,8 +112,10 @@ def worker(run: Path, manifest: dict, task: str, max_turns: int | None) -> str:
 
 
 def schedule(run: Path, *, slots: int = MAX_SLOTS, max_turns: int | None = None) -> dict:
-    if not 1 <= slots <= MAX_SLOTS or (max_turns is not None and max_turns <= 0):
-        raise ValueError("Choose 1–6 slots and a positive optional turn limit")
+    limit = ARENA_MAX_SLOTS if read(run / "manifest.json").get("benchmark") == "robomemarena" else MAX_SLOTS
+    if (type(slots) is not int or not 1 <= slots <= limit
+            or (max_turns is not None and (type(max_turns) is not int or max_turns <= 0))):
+        raise ValueError(f"Choose 1–{limit} slots and a positive optional turn limit")
     with exclusive(run):
         manifest = verify(run)
         results = {}

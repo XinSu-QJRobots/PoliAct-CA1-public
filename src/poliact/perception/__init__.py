@@ -1,4 +1,4 @@
-"""Calibrated RGB-D perception, geometry, apertures, robot masking, and tool framing."""
+"""Calibrated RGB and RGB-D perception, geometry, robot masking, and tool framing."""
 from .aperture import aperture, rectangular_clearance, rim_geometry
 from .color import ACHROMATIC_COLORS, HUE_BIN_EDGES, SATURATED_COLORS, color_mask, color_name, hsv
 from .geometry import (
@@ -14,6 +14,21 @@ from .geometry import (
     top_down,
     top_rectangle_yaw,
     unit,
+)
+from .rgb_geometry import (
+    connected_color_blobs,
+    diff_change_mask,
+    intersect_horizontal_plane,
+    intersect_plane,
+    match_patch_ncc,
+    pixel_ray,
+    pixel_rays,
+    project_points,
+    reprojection_error,
+    segment_hsv_mask,
+    triangulate_point,
+    triangulate_rays,
+    triangulate_views_robust,
 )
 from .robot_model import from_urdf, mask_robot_points, validate_robot_model
 from .scene import Perception, PerceptionConfig, assess_depth_visibility, projected_roi
@@ -46,8 +61,10 @@ __all__ = [
     "bbox_mask",
     "color_mask",
     "color_name",
+    "connected_color_blobs",
     "cylinder_frame",
     "depth_components",
+    "diff_change_mask",
     "fit_attachment",
     "from_urdf",
     "grasp_yaw",
@@ -55,24 +72,35 @@ __all__ = [
     "hsv",
     "insertion_frame",
     "interpolate_pose",
+    "intersect_horizontal_plane",
+    "intersect_plane",
     "mask_robot_points",
+    "match_patch_ncc",
     "matrix_pose",
     "observe_aperture_relation",
     "observe_tool_frame",
     "observed_tool_axis",
+    "pixel_ray",
+    "pixel_rays",
     "planar_similarity",
     "plane",
     "pose_matrix",
     "project",
+    "project_points",
     "projected_roi",
     "rectangular_clearance",
+    "reprojection_error",
     "rim_geometry",
+    "segment_hsv_mask",
     "summarize",
     "timed_path_targets",
     "tool_tcp_target",
     "top_down",
     "top_rectangle_yaw",
     "transfer_contact_frame",
+    "triangulate_point",
+    "triangulate_rays",
+    "triangulate_views_robust",
     "unit",
     "validate_robot_model",
 ]

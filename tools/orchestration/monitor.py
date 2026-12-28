@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 import shutil
 
-from poliact_harness._ipc import utc_now
+from poliact_harness._ipc import atomic_write_bytes, utc_now
 from poliact_harness.materials import sha256_file
 
 from .bootstrap import STAGE2, read, save, verify
@@ -17,17 +17,28 @@ from .session import USAGE
 
 def status(run: Path) -> list[dict]:
     rows = []
-    for task in read(run / "manifest.json")["tasks"]:
+    manifest = read(run / "manifest.json")
+    arena = manifest.get("benchmark") == "robomemarena"
+    for task in manifest["tasks"]:
         s = read(run / "state" / f"{task}.json")
         end = s["updated"] if s["phase"] in ("done", "blocked") else utc_now()
         elapsed = (datetime.fromisoformat(end) - datetime.fromisoformat(s.get("started", end))).total_seconds()
-        rows.append({"task": task, "phase": s["phase"], "active": s.get("active"), "turns": s["turns"],
+        if arena:
+            metrics = {key: s[key] for key in ("sim_calls", "sim_successes", "best_score", "last_score")}
+        else:
+            metrics = {"original_episodes": s["original"], "plus_starts": s["used"],
+                       "original_successes": None if s.get("original_unknown") else s.get("original_successes", 0),
+                       "plus_successes": s.get("plus_success", 0)}
+        rows.append({"task": task, "phase": s["phase"], "active": s.get("active"), "turns": s["turns"], **metrics,
                      "python_files": len(list((run / "workspaces" / task / "policies").rglob("*.py"))),
-                     "original_episodes": s["original"],
-                     "original_successes": None if s.get("original_unknown") else s.get("original_successes", 0),
-                     "started": s.get("started"), "updated": s.get("updated"), "plus_starts": s["used"],
-                     "plus_successes": s.get("plus_success", 0), "verdict": s.get("verdict"),
+                     "started": s.get("started"), "updated": s.get("updated"), "verdict": s.get("verdict"),
                      "elapsed_s": round(elapsed), "error": s.get("error")})
+    if arena:
+        lines = ["| Task | Phase | Sim calls | Successes | Best CSR | Last CSR |", "|---|---|---:|---:|---:|---:|"]
+        for row in rows:
+            values = (row[key] for key in ("task", "phase", "sim_calls", "sim_successes", "best_score", "last_score"))
+            lines.append("| " + " | ".join(str(value) if value is not None else "-" for value in values) + " |")
+        atomic_write_bytes(run / "progress.md", ("\n".join(lines) + "\n").encode())
     return rows
 
 

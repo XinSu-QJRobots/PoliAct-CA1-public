@@ -6,7 +6,7 @@ remote GPU server running the same bwrap + SimulatorBroker engine.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import base64
 import hashlib
 import io
@@ -23,10 +23,17 @@ import uuid
 from .audit_daemon import AuditStore
 from .broker import BrokerSimClient, SimulatorBrokerCore
 from .ledger import RolloutLedger
+from .code_audit import verify_code_audit_gate
+from .robomemarena.tasks import TRAIN_DOMAIN, assert_train_seed
 from .sandbox import SandboxConfig, exec_in_sandbox, run_preflight_probe
 
 ALLOWED_ARTIFACT_SUFFIXES: frozenset[str] = frozenset({".json", ".jsonl", ".txt", ".md", ".csv", ".png", ".jpg", ".jpeg", ".mp4"})
 MAX_FETCH_BYTES = 32 * 1024 * 1024  # 32 MiB
+
+
+def _validate_frame_offset(offset: int) -> None:
+    if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0:
+        raise ValueError("Frame offset must be a non-negative integer")
 
 
 class SandboxBridgeBackend(Protocol):
@@ -46,6 +53,7 @@ class SandboxBridgeBackend(Protocol):
         timeout_s: float = 600.0,
     ) -> dict[str, Any]: ...
     def fetch_artifact(self, task: str, source: str, rel_path: str) -> dict[str, Any]: ...
+    def fetch_frame(self, task: str, source: str, rel_path: str, offset: int) -> dict[str, Any]: ...
 
 
 class LocalSandboxBackend:
@@ -101,8 +109,16 @@ class LocalSandboxBackend:
         return report
 
     def exec_cmd(self, task: str, command: list[str], timeout_s: float = 300.0) -> dict[str, Any]:
+        cfg = self.sandbox_cfg
+        if self.ledger.verify_binding().get("benchmark") == "robomemarena":
+            if not self.use_bwrap:
+                raise PermissionError("RoboMemArena requires bwrap")
+            # A zero-start offline script must not be able to reset the broker directly.
+            empty = self.audit_store.root / "offline_sockets"
+            empty.mkdir(exist_ok=True)
+            cfg = replace(cfg, sockets_dir=empty, ipc_frames_dir=None)
         res = exec_in_sandbox(
-            self.sandbox_cfg,
+            cfg,
             command,
             timeout_s=timeout_s,
             audit_store=self.audit_store,
@@ -132,8 +148,15 @@ class LocalSandboxBackend:
         seed: int | None = None,
         timeout_s: float = 600.0,
     ) -> dict[str, Any]:
-        if domain not in ("original", "plus_train"):
+        if domain not in ("original", "plus_train", TRAIN_DOMAIN):
             raise ValueError(f"Unsupported domain: {domain!r}")
+        if domain == TRAIN_DOMAIN:
+            if not self.use_bwrap:
+                raise PermissionError("RoboMemArena training requires bwrap")
+            if seed is not None:
+                assert_train_seed(seed)
+        if (domain == TRAIN_DOMAIN) != (self.ledger.verify_binding().get("benchmark") == "robomemarena"):
+            raise ValueError("Training domain and study benchmark disagree")
         run_id = uuid.uuid4().hex[:12]
         env_extra = {
             "POLIACT_RUN_DOMAIN": domain,
@@ -191,7 +214,7 @@ class LocalSandboxBackend:
                         BrokerSimClient(sim_sock, timeout_s=90.0).close_run(run_id, error=reap_err)
                     except Exception:
                         pass
-        status_after = self.ledger.status(task) if domain == "plus_train" else None
+        status_after = self.ledger.status(task) if domain != "original" else None
         return {
             "domain": domain,
             "task": task,
@@ -201,10 +224,10 @@ class LocalSandboxBackend:
             "duration_s": res.duration_s,
             "timed_out": res.timed_out,
             "revision": res.pre_revision,
-            "plus_status": status_after,
+            "sim_status" if domain == TRAIN_DOMAIN else "plus_status": status_after,
         }
 
-    def fetch_artifact(self, task: str, source: str, rel_path: str) -> dict[str, Any]:
+    def _resolve_artifact(self, task: str, source: str, rel_path: str) -> tuple[Path, int]:
         base = {
             "demos": self.sandbox_cfg.demos_dir,
             "rollouts": self.sandbox_cfg.rollouts_dir,
@@ -218,24 +241,59 @@ class LocalSandboxBackend:
         eff_rel = rel_path
         if source == "rollouts" and task and root.name == task and eff_rel.startswith(f"{task}/"):
             eff_rel = eff_rel[len(task) + 1 :]
-        candidate = (root / eff_rel).resolve()
+        path = root / eff_rel
+        candidate = path.resolve()
         try:
             candidate.relative_to(root)
         except ValueError as exc:
             raise PermissionError("Artifact path escaped allowed read-only root") from exc
-        if candidate.is_symlink() or not candidate.is_file():
+        if Path(base).is_symlink() or candidate != path:
+            raise PermissionError("Artifact symlinks are forbidden")
+        if not candidate.is_file():
             raise FileNotFoundError(f"Artifact file not found: {rel_path}")
         if candidate.suffix.lower() not in ALLOWED_ARTIFACT_SUFFIXES:
             raise PermissionError(f"Suffix {candidate.suffix!r} not allowlisted for direct fetch")
         size = candidate.stat().st_size
         if size > MAX_FETCH_BYTES:
             raise ValueError(f"Artifact exceeds {MAX_FETCH_BYTES} byte fetch cap ({size} bytes)")
+        return candidate, size
 
+    def fetch_artifact(self, task: str, source: str, rel_path: str) -> dict[str, Any]:
+        candidate, size = self._resolve_artifact(task, source, rel_path)
         dest = self.cache_dir / source / rel_path
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(candidate, dest)
         self.audit_store.record_event("fetch_artifact", {"task": task, "source": source, "rel_path": rel_path, "bytes": size})
         return {"ok": True, "local_path": str(dest), "bytes": size}
+
+    def fetch_frame(self, task: str, source: str, rel_path: str, offset: int) -> dict[str, Any]:
+        _validate_frame_offset(offset)
+        candidate, _ = self._resolve_artifact(task, source, rel_path)
+        if candidate.suffix.lower() != ".mp4":
+            raise PermissionError("Frame extraction requires an MP4")
+
+        import cv2
+        video = cv2.VideoCapture(str(candidate))
+        try:
+            if not video.isOpened():
+                frame_count, ok, img = 0, False, None
+            else:
+                frame_count = max(0, int(video.get(cv2.CAP_PROP_FRAME_COUNT)))
+                ok = offset < frame_count and video.set(cv2.CAP_PROP_POS_FRAMES, offset)
+                img = None
+                if ok:
+                    ok, img = video.read()
+                    ok = bool(ok and img is not None)
+        finally:
+            video.release()
+        if not ok:
+            return {"ok": False, "error": "no_frame", "frame_count": frame_count, "offset": offset}
+        ok, encoded = cv2.imencode(".png", img)
+        if not ok:
+            raise RuntimeError("Cannot encode video frame")
+        info = {"frame_count": frame_count, "offset": offset, "bytes": int(len(encoded))}
+        self.audit_store.record_event("fetch_frame", {"task": task, "source": source, "rel_path": rel_path, **info})
+        return {"ok": True, "png_b64": base64.b64encode(encoded.tobytes()).decode("ascii"), **info}
 
 
 @dataclass(frozen=True)
@@ -272,6 +330,9 @@ class SshRemoteSandboxBackend:
             "-x",
             "-o",
             "BatchMode=yes",
+            "-o", "IPQoS=none",
+            "-o", "ServerAliveInterval=15",
+            "-o", "ServerAliveCountMax=3",
             "-o",
             "ForwardAgent=no",
             "-o",
@@ -333,7 +394,7 @@ class SshRemoteSandboxBackend:
             )
             if proc.returncode == 0:
                 return json.loads(proc.stdout.decode("utf-8"))
-            if proc.returncode == 255 and attempt == 0:
+            if proc.returncode == 255 and attempt == 0 and op != "run_policy":
                 # Transient SSH/ControlMaster drop: unlink stale ControlPath and retry once.
                 try:
                     if self.cfg.control_path.exists():
@@ -397,6 +458,10 @@ class SshRemoteSandboxBackend:
             dest.write_bytes(raw)
             return {"ok": True, "local_path": str(dest), "bytes": len(raw)}
         return resp
+
+    def fetch_frame(self, task: str, source: str, rel_path: str, offset: int) -> dict[str, Any]:
+        _validate_frame_offset(offset)
+        return self._remote_call("fetch_frame", {"task": task, "source": source, "rel_path": rel_path, "offset": int(offset)})
 
 
 MCP_TOOL_SCHEMAS: list[dict[str, Any]] = [
@@ -476,8 +541,14 @@ MCP_TOOL_SCHEMAS: list[dict[str, Any]] = [
 ]
 
 
+for operation, source in (("sim_status", "sim_plus_status"), ("run_sim", "sim_plus_train_run")):
+    schema = next(tool for tool in MCP_TOOL_SCHEMAS if tool["name"] == source)
+    MCP_TOOL_SCHEMAS.append({**schema, "name": operation,
+                             "description": f"RoboMemArena {operation} through the audited broker."})
+
+
 class SandboxMcpServer:
-    """Minimal, dependency-free JSON-RPC 2.0 MCP server exposing the 6 audited sandbox tools."""
+    """Minimal JSON-RPC 2.0 MCP server exposing the audited sandbox tools."""
 
     PROTOCOL_VERSION = "2024-11-05"
 
@@ -493,7 +564,7 @@ class SandboxMcpServer:
                 [str(x) for x in arguments["command"]],
                 timeout_s=float(arguments.get("timeout_s", 300.0)),
             )
-        if name == "sim_plus_status":
+        if name in ("sim_plus_status", "sim_status"):
             return self.backend.plus_status(str(arguments["task"]))
         if name == "sim_original_run":
             return self.backend.run_policy(
@@ -503,10 +574,28 @@ class SandboxMcpServer:
                 episodes=[int(e) for e in arguments["episodes"]] if arguments.get("episodes") is not None else None,
                 timeout_s=float(arguments.get("timeout_s", 600.0)),
             )
-        if name == "sim_plus_train_run":
+        if name in ("sim_plus_train_run", "run_sim"):
+            task = str(arguments["task"])
+            domain = "plus_train"
+            if name == "run_sim":
+                status = self.backend.plus_status(task)
+                if status.get("benchmark") != "robomemarena":
+                    raise ValueError("run_sim requires a RoboMemArena study")
+                domain = TRAIN_DOMAIN
+                if arguments.get("seed") is not None:
+                    assert_train_seed(arguments["seed"])
+                if not status["used"]:
+                    if isinstance(self.backend, LocalSandboxBackend):
+                        workspace = self.backend.sandbox_cfg.work_dir
+                    else:
+                        workspace = self.backend.cfg.local_workspace
+                    gate = verify_code_audit_gate(self.backend.audit_store.root, task,
+                                                  workspace / "policies" / task, required_stage="STAGE1")
+                    if not gate["passed"]:
+                        raise PermissionError("STAGE1 PASS required before first run_sim")
             return self.backend.run_policy(
-                domain="plus_train",
-                task=str(arguments["task"]),
+                domain=domain,
+                task=task,
                 policy_cmd=[str(x) for x in arguments["policy_cmd"]],
                 episodes=[int(e) for e in arguments["episodes"]] if arguments.get("episodes") is not None else None,
                 seed=int(arguments["seed"]) if arguments.get("seed") is not None else None,

@@ -70,29 +70,47 @@ class FrameRef:
         return (self.episode, self.trial, self.phase, self.index)
 
 
+def _missing_calibration() -> np.ndarray:
+    # Required positional fields follow optional depth for RGB-D compatibility.
+    raise TypeError("Camera requires intrinsics and camera_to_world")
+
+
 @dataclass
 class Camera:
     rgb: np.ndarray
-    depth_m: np.ndarray
-    intrinsics: np.ndarray
-    camera_to_world: np.ndarray
+    depth_m: np.ndarray | None = None
+    intrinsics: np.ndarray = field(default_factory=_missing_calibration)
+    camera_to_world: np.ndarray = field(default_factory=_missing_calibration)
 
     def __post_init__(self) -> None:
-        self.rgb = np.asarray(self.rgb, dtype=np.uint8)
-        self.depth_m = np.asarray(self.depth_m, dtype=float).squeeze()
-        self.intrinsics = np.asarray(self.intrinsics, dtype=float).reshape(3, 3)
-        self.camera_to_world = np.asarray(self.camera_to_world, dtype=float).reshape(4, 4)
-        if self.rgb.ndim != 3 or self.rgb.shape[2] != 3 or self.rgb.shape[:2] != self.depth_m.shape:
-            raise ValueError("RGB/depth dimensions disagree")
-        if not np.isfinite(self.intrinsics).all() or abs(np.linalg.det(self.intrinsics)) < 1e-12:
+        self.rgb = np.asarray(self.rgb)
+        if self.rgb.ndim != 3 or self.rgb.shape[2] != 3 or self.rgb.dtype != np.uint8:
+            raise ValueError("Expected an H x W x 3 uint8 RGB image")
+        if self.depth_m is not None:
+            depth = np.asarray(self.depth_m, dtype=float)
+            hw = self.rgb.shape[:2]
+            if depth.shape != hw:
+                if depth.ndim < 3 or depth.squeeze().shape != tuple(n for n in hw if n != 1):
+                    raise ValueError("RGB/depth dimensions disagree")
+                depth = depth.reshape(hw)
+            self.depth_m = depth
+        k = self.intrinsics = np.asarray(self.intrinsics, dtype=float)
+        if k.shape != (3, 3) or not np.isfinite(k).all() or abs(np.linalg.det(k)) < 1e-12:
             raise ValueError("Invalid intrinsics")
-        r = self.camera_to_world[:3, :3]
-        if not np.isfinite(self.camera_to_world).all() or not np.allclose(r.T @ r, np.eye(3), atol=2e-3):
+        t = self.camera_to_world = np.asarray(self.camera_to_world, dtype=float)
+        if t.shape != (4, 4) or not np.isfinite(t).all():
+            raise ValueError("Invalid camera transform")
+        r = t[:3, :3]
+        if not np.allclose(r.T @ r, np.eye(3), atol=2e-3):
             raise ValueError("Invalid camera transform")
         if np.linalg.det(r) < 0.99:
             raise ValueError("Camera transform must preserve handedness")
-        if not np.allclose(self.camera_to_world[3], [0, 0, 0, 1]):
+        if not np.allclose(t[3], [0, 0, 0, 1]):
             raise ValueError("Invalid homogeneous transform")
+
+    @property
+    def has_depth(self) -> bool:
+        return self.depth_m is not None and self.depth_m.size > 0
 
 
 @dataclass
@@ -107,10 +125,13 @@ class Observation:
     control_dt: float = 0.05
     terminal: str | None = None
     feedback: dict[str, Any] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.tcp = vector(self.tcp, 6)
-        self.joints = vector(self.joints, 7)
+        if np.ndim(self.joints) != 1 or not len(self.joints):
+            raise ValueError("Expected a non-empty joint vector")
+        self.joints = vector(self.joints, len(self.joints))
         self.fingers_m = np.asarray(self.fingers_m, dtype=float).reshape(-1)
         if not np.isfinite(self.fingers_m).all() or not np.isfinite(self.control_dt) or self.control_dt <= 0:
             raise ValueError("Invalid robot state")
@@ -181,13 +202,13 @@ class Action:
     action_id: str
 
     def __post_init__(self) -> None:
-        if self.mode not in ("ee_pose", "joint_angle", "waypoint", "joint_servo"):
+        if self.mode not in ("ee_pose", "joint_angle", "waypoint", "joint_servo", "osc_delta"):
             raise ValueError("Unknown action mode")
         a = np.asarray(self.values, float)
         if a.ndim != 1 or len(a) not in (7, 8) or not np.isfinite(a).all() or not self.action_id:
             raise ValueError("Invalid action")
-        if self.mode in ("ee_pose", "waypoint") and len(a) != 7:
-            raise ValueError("Pose/waypoint commands require 7 values (xyz/rpy/gripper)")
+        if self.mode in ("ee_pose", "waypoint", "osc_delta") and len(a) != 7:
+            raise ValueError(f"{self.mode} commands require 7 values")
         if self.mode == "joint_angle" and len(a) != 8:
             raise ValueError("Joint commands require 8 values (7 arm joints + gripper)")
         if not -1.0 <= float(a[-1]) <= 1.0:

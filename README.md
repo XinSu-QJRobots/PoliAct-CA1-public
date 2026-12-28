@@ -1,6 +1,6 @@
 # PoliAct-CA1
 
-Unified, task-agnostic RGB-D manipulation intelligence (`poliact`) and protocol-compliant sandboxed training, cryptographic freezing, multi-GPU evaluation, and audit-evidence harness (`poliact_harness`) for **RoboMME-Plus**.
+Unified, task-agnostic RGB-D manipulation intelligence (`poliact`) and protocol-compliant sandboxed training, cryptographic freezing, multi-GPU evaluation, and audit-evidence harness (`poliact_harness`) for **RoboMME-Plus** and **RoboMemArena**.
 
 ## Architecture
 
@@ -11,13 +11,14 @@ PoliAct-CA1/
 ├── src/
 │   ├── poliact/                   # Unified, task-agnostic robot intelligence framework
 │   │   ├── contracts.py           #   Sensor-only types (Observation, Camera, Detection, Action, SkillResult)
-│   │   ├── perception/            #   Calibrated RGB-D color, geometry, scene detection, apertures, robot & tool frames
+│   │   ├── perception/            #   Calibrated RGB-D color, geometry, scene detection, apertures, robot & tool frames (+ RGB-only rgb_geometry.py)
 │   │   ├── tracker/               #   Unified multi-view, multi-species RGB-D tracker package
 │   │   │   ├── core/              #     8-domain, 44-parameter physical RGB-D tracking kernel
 │   │   │   └── harness/           #     Multi-species shared-SceneCache skill harness + parallel offline spec sweeps
-│   │   ├── control/               #   Kinematics, MotionModel, Judgment, and manipulation/contact primitives
+│   │   ├── control/               #   Kinematics, MotionModel, Judgment, manipulation/contact primitives (+ RGB visual_servo.py)
 │   │   └── runtime/               #   EpisodeContext, SandboxRobotIO (sim.sock), cached offline H5 replay, and renderers
 │   └── poliact_harness/           # Protocol-compliant sandbox, broker, freeze, evaluation, and audit-evidence harness
+│       ├── robomemarena/          #   Isolated RoboMemArena RGB-only adapter, sanitizer, calibration, and worker backend
 │       ├── _ipc.py / _tree_hash.py #  Shared Unix JSON-line server/client (backlog=256), atomic writes, canonical tree hashing
 │       ├── materials.py           #   Plus H5 sanitization (0444), train-only Original overlay, SHA-pinned docs
 │       ├── sandbox.py             #   Permanent offline bubblewrap (--unshare-all --unshare-net) isolation + thread caps
@@ -27,7 +28,8 @@ PoliAct-CA1/
 │       ├── freeze.py / evaluator.py / audit_report.py # Cryptographic freeze, bwrap multi-GPU TEST, Check 1/2/3 audit materials
 │       └── agent_hook.py / mcp_server.py / policy_driver.py / cli.py
 ├── docs/
-│   ├── FRAMEWORK_API.md           # Concise API contract for poliact skills and rollout replay
+│   ├── FRAMEWORK_API.md           # Concise API contract for poliact skills and rollout replay (RoboMME-Plus)
+│   ├── ROBOMEMARENA_API.md        # Concise calibrated RGB-only API contract for RoboMemArena
 │   ├── LOCAL_CONTROLLER.md        # Six-slot paired CLI controller guide (Codex CLI orchestration)
 │   ├── MULTI_AGENT_LAUNCH.md      # Multi-task paired Trainer + Blind Auditor parallel launch & orchestration guide
 │   ├── SANDBOX_PROTOCOL.md        # Threat model & Check 1/2/3 protocol specification
@@ -45,14 +47,17 @@ PoliAct-CA1/
 │   ├── SUBAGENT_SYSTEM_PROMPT.md  # Sandboxed subagent tool/hook operational rules
 │   ├── SUBAGENT_LAUNCH_TEMPLATE.md # Per-task subagent launch binding template
 │   ├── TASK_GUIDE_TEMPLATE.md     # Task guide template
-│   └── task_guides/               # 16 audited, demo-grounded per-task public guides
+│   ├── robomemarena/              # Decoupled RoboMemArena prompts and public rules
+│   └── task_guides/               # 16 RoboMME-Plus public guides (+ task_guides/robomemarena/ for 26 RoboMemArena guides)
 ├── policies/                      # Working directory for fresh sandboxed training runs (never mix with archived solutions/)
 ├── solutions/
 │   ├── hybrid_r10_all16_v1/       # Frozen policies (Antigravity / Gemini 4 Neon xhigh, 94 .py files) & eval repro guide
-│   └── hybrid_r10_ca1_codex_v1/   # Frozen policies (Codex CLI / GPT-6.3-Astra max, 59 .py files) & eval repro guide
+│   ├── hybrid_r10_ca1_codex_v1/   # Frozen policies (Codex CLI / GPT-6.3-Astra max, 59 .py files) & eval repro guide
+│   └── robomemarena_all26_v3/     # Frozen RoboMemArena policies (26 tasks, 59 .py files, 98.08% TSR) & eval repro guide
 ├── results/
 │   ├── hybrid_r10_all16_v1/       # 800-ep TEST results (59.50%), SUBMISSION.md, independent audit, ledgers & dev logs
-│   └── hybrid_r10_ca1_codex_v1/   # 800-ep TEST results (71.62%), SUBMISSION.md, independent audit, ledgers & dev logs
+│   ├── hybrid_r10_ca1_codex_v1/   # 800-ep TEST results (71.62%), SUBMISSION.md, independent audit, ledgers & dev logs
+│   └── robomemarena_all26_v3/     # 1,300-ep RoboMemArena held-out results (98.08% TSR / 98.38% CSR) & training ledger
 └── tests/
     ├── core/                      # Unit, DAG, tracker, control, runtime, and cleanliness tests
     ├── harness/                   # Sanitization, ledger, sandbox, worker pool, blind audit, freeze, eval, and audit tests
@@ -110,6 +115,17 @@ Both full 16-task `Hybrid` runs share the **exact same byte-identical `src/` fra
   - Independent official Check 1/2/3 audit report: [results/hybrid_r10_all16_v1/OFFICIAL_AUDIT_REPORT.md](results/hybrid_r10_all16_v1/OFFICIAL_AUDIT_REPORT.md)
   - Token & API cost summary: [results/hybrid_r10_all16_v1/token_usage_summary.json](results/hybrid_r10_all16_v1/token_usage_summary.json)
   - Full development logs archive (`34` sessions, `2,123` code history objects, hook logs, rollout/eval metadata & media manifest): [results/hybrid_r10_all16_v1/dev_logs.tar.zst](results/hybrid_r10_all16_v1/dev_logs.tar.zst) (`11.8 MiB`, verified via [dev_logs.tar.zst.sha256](results/hybrid_r10_all16_v1/dev_logs.tar.zst.sha256)).
+
+## RoboMemArena Results (`robomemarena_all26_v3`, Calibrated RGB-Only, `0` Demos + `≤50` Train Rollouts)
+
+Using the same task-agnostic `PoliAct-CA1` architecture extended with optional RGB-only camera contracts and decoupled RoboMemArena prompts ([docs/ROBOMEMARENA_API.md](docs/ROBOMEMARENA_API.md), `prompts/robomemarena/`), evaluated strictly on the unmodified official `OpenHelix-Team/RoboMemArena` runner (`26 tasks × 50 held-out episodes`, `seeds 50..99`, `0` test-time API calls):
+
+| Run | Setting | Dev Starts | Held-Out TSR (`1,300` eps) | Held-Out CSR | Sequence / Occlusion / Counting / Transferring TSR | Dev API Cost (Equiv.) | Eval API Cost |
+| --- | --- | ---: | ---: | ---: | --- | ---: | ---: |
+| **`robomemarena_all26_v3`** | `0` demos + `≤50` Train rollouts (`seeds 100..149`) | `1,221 / 1,300` | **`1,275 / 1,300` (`98.08%`)** | **`98.38%`** | `100.0%` / `100.0%` / `100.0%` / `87.5%` | `≈$541` (`$540.56`) | `$0` |
+
+- Frozen final policies (`26` tasks, `59` files, `17,432` LOC, `code_sha256 = 97339a6f…`) & official `run_all_tasks1_26.py` reproduction guide: [solutions/robomemarena_all26_v3/README.md](solutions/robomemarena_all26_v3/README.md)
+- RoboMemArena results report, full 26-task scorecard, per-episode scores & training ledger: [results/robomemarena_all26_v3/SUBMISSION.md](results/robomemarena_all26_v3/SUBMISSION.md)
 
 ## Engineering & Compliance Invariants
 

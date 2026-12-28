@@ -1,0 +1,280 @@
+{
+  "study": "robomemarena_all26_v3",
+  "pricing_basis": {
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "max",
+    "source": "standard API rates (<272K context; 0 requests exceeded 272K)",
+    "fresh_input_per_1m_usd": 8.0,
+    "cached_input_per_1m_usd": 0.4,
+    "output_per_1m_usd": 40.0,
+    "notes": "Development ran in isolated task workspaces with paired Trainer and read-only Blind Code Auditor sessions; held-out test evaluation runs deterministic frozen Python policies with $0 API cost."
+  },
+  "totals_gpt_6_3_astra": {
+    "sessions": 52,
+    "requests": 5050,
+    "input_tokens": 528817823,
+    "fresh_input_tokens": 36505651,
+    "cached_input_tokens": 492312172,
+    "output_tokens": 1289640,
+    "reasoning_output_tokens": 400341,
+    "max_single_input_tokens": 264396,
+    "requests_over_272k": 0,
+    "estimated_cost_usd": 540.56
+  },
+  "by_role": {
+    "trainer": {
+      "sessions": 26,
+      "input_tokens": 496048781,
+      "fresh_input_tokens": 32039261,
+      "cached_input_tokens": 464009520,
+      "output_tokens": 1127608,
+      "reasoning_output_tokens": 282094,
+      "estimated_cost_usd": 487.02
+    },
+    "auditor": {
+      "sessions": 26,
+      "input_tokens": 32769042,
+      "fresh_input_tokens": 4466390,
+      "cached_input_tokens": 28302652,
+      "output_tokens": 162032,
+      "reasoning_output_tokens": 118247,
+      "estimated_cost_usd": 53.53
+    }
+  },
+  "by_task": {
+    "T01_CookiesTomatoBasket": {
+      "sessions": 2,
+      "input_tokens": 10606888,
+      "fresh_input_tokens": 361515,
+      "cached_input_tokens": 10245373,
+      "output_tokens": 42261,
+      "reasoning_output_tokens": 14720,
+      "estimated_cost_usd": 8.68
+    },
+    "T02_ButterPopcornBasket": {
+      "sessions": 2,
+      "input_tokens": 5507013,
+      "fresh_input_tokens": 231287,
+      "cached_input_tokens": 5275726,
+      "output_tokens": 27562,
+      "reasoning_output_tokens": 5794,
+      "estimated_cost_usd": 5.06
+    },
+    "T03_CreamChocolateBasket": {
+      "sessions": 2,
+      "input_tokens": 13644177,
+      "fresh_input_tokens": 421293,
+      "cached_input_tokens": 13222884,
+      "output_tokens": 44248,
+      "reasoning_output_tokens": 12421,
+      "estimated_cost_usd": 10.43
+    },
+    "T04_ButterNonEmptyDrawer": {
+      "sessions": 2,
+      "input_tokens": 16610344,
+      "fresh_input_tokens": 1673789,
+      "cached_input_tokens": 14936555,
+      "output_tokens": 45786,
+      "reasoning_output_tokens": 13942,
+      "estimated_cost_usd": 21.2
+    },
+    "T05_ButterEmptyDrawer": {
+      "sessions": 2,
+      "input_tokens": 17237143,
+      "fresh_input_tokens": 1900818,
+      "cached_input_tokens": 15336325,
+      "output_tokens": 46952,
+      "reasoning_output_tokens": 13403,
+      "estimated_cost_usd": 23.22
+    },
+    "T06_PourSauceCookiesTwice": {
+      "sessions": 2,
+      "input_tokens": 20746808,
+      "fresh_input_tokens": 801808,
+      "cached_input_tokens": 19945000,
+      "output_tokens": 52202,
+      "reasoning_output_tokens": 17248,
+      "estimated_cost_usd": 16.48
+    },
+    "T07_PourSauceFrypanTwice": {
+      "sessions": 2,
+      "input_tokens": 22509528,
+      "fresh_input_tokens": 832063,
+      "cached_input_tokens": 21677465,
+      "output_tokens": 70879,
+      "reasoning_output_tokens": 31849,
+      "estimated_cost_usd": 18.16
+    },
+    "T08_ChocolateFrypanPourSauceTwice": {
+      "sessions": 2,
+      "input_tokens": 13139603,
+      "fresh_input_tokens": 385603,
+      "cached_input_tokens": 12754000,
+      "output_tokens": 34867,
+      "reasoning_output_tokens": 10588,
+      "estimated_cost_usd": 9.58
+    },
+    "T09_ButterFrypanPourSauceTwice": {
+      "sessions": 2,
+      "input_tokens": 18242116,
+      "fresh_input_tokens": 1437913,
+      "cached_input_tokens": 16804203,
+      "output_tokens": 41751,
+      "reasoning_output_tokens": 12460,
+      "estimated_cost_usd": 19.9
+    },
+    "T10_PourWineMugTwice": {
+      "sessions": 2,
+      "input_tokens": 15718613,
+      "fresh_input_tokens": 439405,
+      "cached_input_tokens": 15279208,
+      "output_tokens": 46666,
+      "reasoning_output_tokens": 17793,
+      "estimated_cost_usd": 11.49
+    },
+    "T11_CookiesTopButterMiddle": {
+      "sessions": 2,
+      "input_tokens": 31537101,
+      "fresh_input_tokens": 2456228,
+      "cached_input_tokens": 29080873,
+      "output_tokens": 67995,
+      "reasoning_output_tokens": 18431,
+      "estimated_cost_usd": 34.0
+    },
+    "T12_CookiesChocolateMiddleDrawer": {
+      "sessions": 2,
+      "input_tokens": 22424754,
+      "fresh_input_tokens": 811007,
+      "cached_input_tokens": 21613747,
+      "output_tokens": 52311,
+      "reasoning_output_tokens": 16978,
+      "estimated_cost_usd": 17.23
+    },
+    "T13_CookiesButterMiddleDrawer": {
+      "sessions": 2,
+      "input_tokens": 20035499,
+      "fresh_input_tokens": 1587977,
+      "cached_input_tokens": 18447522,
+      "output_tokens": 40607,
+      "reasoning_output_tokens": 12443,
+      "estimated_cost_usd": 21.71
+    },
+    "T14_CookiesChocolateDrawers": {
+      "sessions": 2,
+      "input_tokens": 28627083,
+      "fresh_input_tokens": 2296722,
+      "cached_input_tokens": 26330361,
+      "output_tokens": 68661,
+      "reasoning_output_tokens": 24734,
+      "estimated_cost_usd": 31.65
+    },
+    "T15_ButterFrypanPourMilkTwice": {
+      "sessions": 2,
+      "input_tokens": 10900120,
+      "fresh_input_tokens": 403476,
+      "cached_input_tokens": 10496644,
+      "output_tokens": 32442,
+      "reasoning_output_tokens": 8528,
+      "estimated_cost_usd": 8.72
+    },
+    "T16_PourMilkMugTwice": {
+      "sessions": 2,
+      "input_tokens": 16776013,
+      "fresh_input_tokens": 506056,
+      "cached_input_tokens": 16269957,
+      "output_tokens": 41012,
+      "reasoning_output_tokens": 13924,
+      "estimated_cost_usd": 12.2
+    },
+    "T17_ButterChocolateMiddleDrawer": {
+      "sessions": 2,
+      "input_tokens": 17239817,
+      "fresh_input_tokens": 1559556,
+      "cached_input_tokens": 15680261,
+      "output_tokens": 45283,
+      "reasoning_output_tokens": 13319,
+      "estimated_cost_usd": 20.56
+    },
+    "T18_ChocolateButterCabinet": {
+      "sessions": 2,
+      "input_tokens": 26348483,
+      "fresh_input_tokens": 2113946,
+      "cached_input_tokens": 24234537,
+      "output_tokens": 69791,
+      "reasoning_output_tokens": 23361,
+      "estimated_cost_usd": 29.4
+    },
+    "T19_SauceMilkJuiceCabinet": {
+      "sessions": 2,
+      "input_tokens": 54359227,
+      "fresh_input_tokens": 4797439,
+      "cached_input_tokens": 49561788,
+      "output_tokens": 79124,
+      "reasoning_output_tokens": 23680,
+      "estimated_cost_usd": 61.37
+    },
+    "T20_CookiesChocolateMicrowave": {
+      "sessions": 2,
+      "input_tokens": 22956483,
+      "fresh_input_tokens": 1856096,
+      "cached_input_tokens": 21100387,
+      "output_tokens": 48617,
+      "reasoning_output_tokens": 12256,
+      "estimated_cost_usd": 25.23
+    },
+    "T21_ButterChocolateMicrowave": {
+      "sessions": 2,
+      "input_tokens": 26222679,
+      "fresh_input_tokens": 1991684,
+      "cached_input_tokens": 24230995,
+      "output_tokens": 57232,
+      "reasoning_output_tokens": 16792,
+      "estimated_cost_usd": 27.92
+    },
+    "T22_PourSauceCookiesMicrowave": {
+      "sessions": 2,
+      "input_tokens": 21502826,
+      "fresh_input_tokens": 866855,
+      "cached_input_tokens": 20635971,
+      "output_tokens": 56059,
+      "reasoning_output_tokens": 14805,
+      "estimated_cost_usd": 17.43
+    },
+    "T23_CreamPopcornMicrowave": {
+      "sessions": 2,
+      "input_tokens": 23527645,
+      "fresh_input_tokens": 1925688,
+      "cached_input_tokens": 21601957,
+      "output_tokens": 51706,
+      "reasoning_output_tokens": 14478,
+      "estimated_cost_usd": 26.11
+    },
+    "T24_CookiesPopcornMicrowave": {
+      "sessions": 2,
+      "input_tokens": 19301547,
+      "fresh_input_tokens": 1787218,
+      "cached_input_tokens": 17514329,
+      "output_tokens": 45907,
+      "reasoning_output_tokens": 11429,
+      "estimated_cost_usd": 23.14
+    },
+    "T25_ButterCreamPlate": {
+      "sessions": 2,
+      "input_tokens": 19534765,
+      "fresh_input_tokens": 1947712,
+      "cached_input_tokens": 17587053,
+      "output_tokens": 42926,
+      "reasoning_output_tokens": 12887,
+      "estimated_cost_usd": 24.33
+    },
+    "T26_ChocolateCreamPlate": {
+      "sessions": 2,
+      "input_tokens": 13561548,
+      "fresh_input_tokens": 1112497,
+      "cached_input_tokens": 12449051,
+      "output_tokens": 36793,
+      "reasoning_output_tokens": 12078,
+      "estimated_cost_usd": 15.35
+    }
+  }
+}

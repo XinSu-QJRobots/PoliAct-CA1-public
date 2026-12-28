@@ -8,9 +8,26 @@ import os
 from pathlib import Path
 import socket
 import socketserver
+import sys
 import threading
 import time
 from typing import Any, Callable
+
+
+# Some macOS sandboxes permit anonymous AF_UNIX pairs but prohibit binding a
+# pathname. In this mode only the current process and its explicit children
+# can connect. Each RPC still uses its own stream and the same request handler.
+_local_endpoints: dict[str, socket.socket] = {}
+
+
+def local_endpoint(path: str | Path | None) -> tuple[str, socket.socket] | None:
+    key = str(path)
+    return (key, _local_endpoints[key]) if key in _local_endpoints else None
+
+
+def inherit_endpoint(endpoint: tuple[str, socket.socket]) -> None:
+    key, sock = endpoint
+    _local_endpoints[key] = sock
 
 
 def utc_now() -> str:
@@ -63,8 +80,38 @@ class JsonLineUnixServer(socketserver.ThreadingUnixStreamServer):
         self.socket_path.parent.mkdir(parents=True, exist_ok=True)
         if self.socket_path.exists():
             self.socket_path.unlink()
-        super().__init__(str(self.socket_path), handler_cls)
-        os.chmod(self.socket_path, chmod_mode)
+        self.local_only = False
+        super().__init__(str(self.socket_path), handler_cls, bind_and_activate=False)
+        try:
+            try:
+                self.server_bind()
+            except PermissionError as exc:
+                if sys.platform != "darwin" or exc.errno != errno.EPERM:
+                    raise
+                self.socket.close()
+                self.socket, sender = socket.socketpair()
+                _local_endpoints[str(self.socket_path)] = sender
+                self.local_only = True
+            else:
+                self.server_activate()
+                os.chmod(self.socket_path, chmod_mode)
+        except BaseException:
+            self.server_close()
+            raise
+
+    def get_request(self):
+        if not self.local_only:
+            return super().get_request()
+        _, fds, _, _ = socket.recv_fds(self.socket, 1, 1)
+        if not fds:
+            raise ConnectionError("Missing local RPC stream")
+        stream = socket.socket(fileno=fds[0])
+        try:
+            stream.sendall(b"+")
+        except OSError:
+            stream.close()
+            raise
+        return stream, ""
 
     def handle_request(self, req: dict[str, Any]) -> dict[str, Any]:
         """Override in subclasses using the default JSON-line handler."""
@@ -78,7 +125,11 @@ class JsonLineUnixServer(socketserver.ThreadingUnixStreamServer):
             self.on_close()
         finally:
             super().server_close()
-            if self.socket_path.exists():
+            if self.local_only:
+                sender = _local_endpoints.pop(str(self.socket_path), None)
+                if sender is not None:
+                    sender.close()
+            elif self.socket_path.exists():
                 try:
                     self.socket_path.unlink()
                 except OSError:
@@ -98,9 +149,20 @@ def unix_json_rpc(
     timeout = float(timeout_s)
     connect_deadline = time.monotonic() + min(timeout, 15.0)
     backoff = 0.002
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+    endpoint = local_endpoint(target)
+    if endpoint is not None:
+        client, peer = socket.socketpair()
+    else:
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    with client as sock:
         sock.settimeout(timeout)
-        while True:
+        if endpoint is not None:
+            with peer:
+                socket.send_fds(endpoint[1], [b"+"], [peer.fileno()])
+                # Keep the peer alive until the server has received its descriptor.
+                if sock.recv(1) != b"+":
+                    raise ConnectionError("Local RPC stream was not accepted")
+        while endpoint is None:
             try:
                 sock.connect(target)
                 break

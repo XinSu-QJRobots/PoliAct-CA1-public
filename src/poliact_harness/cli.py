@@ -5,16 +5,15 @@ import argparse
 import base64
 import hashlib
 import io
+from ipaddress import IPv4Address
 import json
 import os
 from pathlib import Path
-import shutil
 import signal
-import subprocess
+from socket import INADDR_LOOPBACK
 import sys
 import tarfile
 import threading
-import time
 from typing import Any, Sequence
 
 from . import TASKS
@@ -35,8 +34,12 @@ from .materials import (
     pin_public_docs,
     sanitize_plus_h5,
 )
-from .mcp_server import LocalSandboxBackend, RemoteSshConfig, SandboxMcpServer, SshRemoteSandboxBackend
-from .sandbox import SandboxConfig, exec_in_sandbox
+from .mcp_server import (
+    LocalSandboxBackend, RemoteSshConfig, SandboxMcpServer, SshRemoteSandboxBackend,
+)
+from .robomemarena.backend import make_robomemarena_backend_factory
+from .robomemarena.tasks import SUITES, TASK_METADATA, TRAIN_DOMAIN, assert_train_seed
+from .sandbox import SandboxConfig
 
 
 def _cmd_prepare(args: argparse.Namespace) -> int:
@@ -86,6 +89,54 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
     }
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
+
+
+def _cmd_robomemarena_prepare(args: argparse.Namespace) -> int:
+    from .robomemarena import calibration as cal
+
+    root = args.study_root.resolve()
+    tasks = args.tasks or SUITES[args.suite]
+    h, w = cal.RAW_RENDER_HEIGHT, cal.RAW_RENDER_WIDTH
+    calibration = {
+        "image_shape_hw": [h, w], "robot_base_pos": cal.ROBOT_BASE_POS.tolist(),
+        "front_intrinsics": cal.pinhole_intrinsics(h, w, cal.AGENTVIEW_FOVY_DEG).tolist(),
+        "front_camera_to_world": cal.agentview_camera_to_world().tolist(),
+        "wrist_intrinsics": cal.pinhole_intrinsics(h, w, cal.WRIST_FOVY_DEG).tolist(),
+        "T_OBS_EEF_TO_WRISTCAM": cal.T_OBS_EEF_TO_WRISTCAM.tolist(),
+        "R_OBS_TO_SITE": cal.R_OBS_TO_SITE.tolist(), "OSC_OUTPUT_MAX": cal.OSC_OUTPUT_MAX.tolist(),
+    }
+    rules = Path("prompts/robomemarena/PUBLIC_RULES.md")
+    rules_path = Path(__file__).resolve().parents[2] / rules
+    if not rules_path.is_file():
+        rules_path = Path.cwd() / rules
+    materials = {
+        "docs": {"ROBOMEMARENA_PUBLIC_RULES.md": rules_path.read_bytes(),
+                 "tasks.json": json.dumps({t: TASK_METADATA[t] for t in tasks}, indent=2).encode()},
+        "fixtures": {"calibration.json": json.dumps(calibration, indent=2).encode()},
+    }
+    hashes = {folder: {name: {"sha256": hashlib.sha256(data).hexdigest()} for name, data in entries.items()}
+              for folder, entries in materials.items()}
+    fingerprint = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+    RolloutLedger.initialize(
+        root, benchmark="robomemarena", method=args.method, setting="hybrid", budget=args.budget, tasks=tasks,
+        source_fingerprint={"fingerprint_sha256": fingerprint, "files": hashes,
+                            "benchmark_root": str(args.benchmark_root.resolve())},
+    )
+    for folder, entries in materials.items():
+        entries[f"{folder}_manifest.json"] = json.dumps(hashes[folder], indent=2).encode()
+        for name, content in entries.items():
+            dest = root / "materials" / folder / name
+            atomic_write_bytes(dest, content)
+            dest.chmod(0o444)
+    for task in tasks:
+        (root / "materials/demos" / task).mkdir(parents=True)
+    print(json.dumps(dict(study_root=str(root), benchmark="robomemarena", tasks=tasks, budget=args.budget)))
+    return 0
+
+
+def _task_demos(root: Path, task: str) -> Path:
+    materials = root / "materials"
+    return materials / ("demos" if (materials / "demos").is_dir() else "sanitized_plus") / task
 
 
 def _cmd_gen_hooks(args: argparse.Namespace) -> int:
@@ -189,7 +240,7 @@ def _cmd_preflight(args: argparse.Namespace) -> int:
         docs_dir=study_root / "materials" / "docs",
         fixtures_dir=study_root / "materials" / "fixtures",
         sockets_dir=sockets_dir,
-        demos_dir=study_root / "materials" / "sanitized_plus" / args.task,
+        demos_dir=_task_demos(study_root, args.task),
         rollouts_dir=task_rollouts,
         ipc_frames_dir=_broker_ipc_dir(study_root),
         bwrap_bin=bwrap_bin,
@@ -232,7 +283,7 @@ def _cmd_mcp_server(args: argparse.Namespace) -> int:
             docs_dir=study_root / "materials" / "docs",
             fixtures_dir=study_root / "materials" / "fixtures",
             sockets_dir=study_root / "sockets",
-            demos_dir=study_root / "materials" / "sanitized_plus",
+            demos_dir=_task_demos(study_root, ""),
             rollouts_dir=study_root / "public_rollouts",
             ipc_frames_dir=_broker_ipc_dir(study_root),
         )
@@ -314,25 +365,27 @@ def _cmd_broker(args: argparse.Namespace) -> int:
     workspaces_root.mkdir(parents=True, exist_ok=True)
 
     ledger = RolloutLedger(study_root)
-    ledger.verify_binding()
+    config = ledger.verify_binding()
+    arena = args.command == "robomemarena-broker"
+    if config.get("benchmark", "robomme") != ("robomemarena" if arena else "robomme"):
+        raise ValueError("Benchmark mismatch between broker and ledger")
     audit = AuditStore(study_root / "audit")
 
     gpu_ids = _parse_int_range(args.gpus)
     gpu_pool = GpuSlotPool(study_root / ".gpu_slots", gpu_ids, slots_per_gpu=int(args.slots_per_gpu))
     harness_src = Path(__file__).resolve().parents[1]
-    backend_factory = make_subprocess_backend_factory(
-        sim_python=Path(args.sim_python),
-        harness_src=harness_src,
-        benchmark_src=Path(args.benchmark_src),
-        original_overlay_root=study_root / "materials" / "original_overlay",
-        ipc_frames_dir=ipc_dir,
-        gpu_pool=gpu_pool,
-        conditioning_video_frames=int(args.conditioning_video_frames),
-        save_video=not args.no_video,
-        reuse_workers=True,
-        max_episodes_per_worker=int(args.max_episodes_per_worker),
-        max_concurrent_spawns=int(args.max_concurrent_spawns),
+    pool_options = dict(
+        sim_python=Path(args.sim_python), harness_src=harness_src, ipc_frames_dir=ipc_dir,
+        gpu_pool=gpu_pool, save_video=not args.no_video, max_episodes_per_worker=args.max_episodes_per_worker,
+        max_concurrent_spawns=args.max_concurrent_spawns,
     )
+    if arena:
+        backend_factory = make_robomemarena_backend_factory(benchmark_root=args.benchmark_root, **pool_options)
+    else:
+        backend_factory = make_subprocess_backend_factory(
+            benchmark_src=Path(args.benchmark_src), original_overlay_root=study_root / "materials/original_overlay",
+            conditioning_video_frames=args.conditioning_video_frames, reuse_workers=True, **pool_options,
+        )
     prewarm_counts: dict[str, int] = {}
     if int(args.prewarm_original) > 0:
         prewarm_counts["original"] = int(args.prewarm_original)
@@ -352,6 +405,11 @@ def _cmd_broker(args: argparse.Namespace) -> int:
     audit_server = AuditUnixServer(sockets_dir / "audit.sock", audit, default_workspace=workspaces_root)
 
     servers = [sim_server, audit_server]
+    if any(server.local_only is True for server in servers):
+        for server in servers:
+            server.server_close()
+        backend_factory.close_all()
+        raise PermissionError("The standalone broker requires permission to bind named Unix sockets")
     threads = [threading.Thread(target=s.serve_forever, daemon=True) for s in servers]
     for t in threads:
         t.start()
@@ -451,7 +509,7 @@ def _cmd_sandbox_cli(args: argparse.Namespace) -> int:
         use_bwrap = bool(cfg_raw.get("use_bwrap", True))
         rollouts_dir = study_root / "public_rollouts" / args.task
         rollouts_dir.mkdir(parents=True, exist_ok=True)
-        demos_dir = study_root / "materials" / "sanitized_plus" / args.task
+        demos_dir = _task_demos(study_root, args.task)
         ipc_frames_dir = _broker_ipc_dir(study_root)
         task_cache = study_root / "task_caches" / args.task if args.task else None
         cfg = SandboxConfig(
@@ -501,18 +559,25 @@ def _cmd_sandbox_cli(args: argparse.Namespace) -> int:
     action = args.action
     if action == "preflight":
         out = backend.preflight(args.task)
-    elif action == "plus-status":
+    elif action in ("plus-status", "sim-status"):
         out = backend.plus_status(args.task)
     elif action == "exec":
         cmd = list(args.cmd)
         if cmd and cmd[0] == "--":
             cmd = cmd[1:]
         out = backend.exec_cmd(args.task, cmd, timeout_s=float(args.timeout_s))
-    elif action in ("run-original", "run-plus-train"):
-        domain = "original" if action == "run-original" else "plus_train"
+    elif action in ("run-original", "run-plus-train", "run-sim"):
+        domain = {"run-original": "original", "run-plus-train": "plus_train", "run-sim": TRAIN_DOMAIN}[action]
         policy = args.policy
-        if domain == "plus_train" and cfg_raw.get("require_code_audit_gate", True):
+        if domain == TRAIN_DOMAIN or (domain == "plus_train" and cfg_raw.get("require_code_audit_gate", True)):
             status = backend.plus_status(args.task)
+            if domain == TRAIN_DOMAIN:
+                if status.get("benchmark") != "robomemarena":
+                    raise ValueError("run-sim requires a RoboMemArena study")
+                if mode == "local" and not use_bwrap:
+                    raise PermissionError("run-sim requires bwrap")
+                if args.seed is not None:
+                    assert_train_seed(args.seed)
             if int(status.get("used", 0)) == 0:
                 workspace_root = Path(cfg_raw["workspace"]).resolve()
                 local_policy = (workspace_root / policy).resolve()
@@ -529,14 +594,16 @@ def _cmd_sandbox_cli(args: argparse.Namespace) -> int:
                 if gate_audit_root.is_relative_to(workspace_root):
                     raise ValueError("Code audit store must be outside the workspace")
                 directory = local_policy.parent if local_policy.is_file() else local_policy
-                gate = verify_code_audit_gate(gate_audit_root, args.task, directory)
+                gate = verify_code_audit_gate(gate_audit_root, args.task, directory,
+                                              required_stage="STAGE1" if domain == TRAIN_DOMAIN else None)
                 if not gate["passed"]:
                     print(json.dumps({
                         "ok": False, "blocked_by": "code_audit_gate", "stage": "stage1_pre_plus",
                         "task": args.task, "policy_sha256": gate["policy_sha256"],
                         "auditor_conversation_id": cfg_raw.get("auditor_conversation_id"),
                         "message": "Stage 1 blind code audit PASS is required for current policy_sha256 "
-                                   "before the first Plus TRAIN start (0 starts consumed).",
+                                   + ("before the first training start (0 starts consumed)." if domain == TRAIN_DOMAIN
+                                      else "before the first Plus TRAIN start (0 starts consumed)."),
                     }))
                     return 2
         eps = _parse_int_range(args.episodes) if args.episodes else None
@@ -572,6 +639,13 @@ def _cmd_sandbox_cli(args: argparse.Namespace) -> int:
         )
     elif action == "fetch-artifact":
         out = backend.fetch_artifact(args.task, args.source, args.rel_path)
+    elif action == "fetch-frame":
+        try:
+            out = backend.fetch_frame(args.task, args.source, args.rel_path, args.offset)
+        except FileNotFoundError as exc:
+            if not str(exc).startswith("Artifact file not found:"):
+                raise
+            out = {"ok": False, "error": "not_found", "offset": args.offset}
     else:
         raise ValueError(f"Unsupported sandbox-cli action: {action!r}")
     print(json.dumps(out, indent=2, sort_keys=True))
@@ -622,7 +696,7 @@ def _cmd_remote_op(args: argparse.Namespace) -> int:
         docs_dir=study_root / "materials" / "docs",
         fixtures_dir=study_root / "materials" / "fixtures",
         sockets_dir=study_root / "sockets",
-        demos_dir=study_root / "materials" / "sanitized_plus" / task_name,
+        demos_dir=_task_demos(study_root, task_name),
         rollouts_dir=task_rollouts,
         ipc_frames_dir=_broker_ipc_dir(study_root),
         cache_dir=task_cache,
@@ -654,6 +728,13 @@ def _cmd_remote_op(args: argparse.Namespace) -> int:
         res = backend.fetch_artifact(str(payload["task"]), str(payload["source"]), str(payload["rel_path"]))
         raw = Path(res["local_path"]).read_bytes()
         out = {"ok": True, "bytes": len(raw), "content_b64": base64.b64encode(raw).decode("ascii")}
+    elif op == "fetch_frame":
+        try:
+            out = backend.fetch_frame(str(payload["task"]), str(payload["source"]), str(payload["rel_path"]), payload["offset"])
+        except FileNotFoundError as exc:
+            if not str(exc).startswith("Artifact file not found:"):
+                raise
+            out = {"ok": False, "error": "not_found", "offset": payload["offset"]}
     else:
         raise ValueError(f"Unsupported remote-op: {op!r}")
     print(json.dumps(out))
@@ -673,6 +754,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_prep.add_argument("--plus-h5-dir", default=None)
     p_prep.add_argument("--tasks", nargs="*", default=None)
     p_prep.set_defaults(func=_cmd_prepare)
+
+    arena = sub.add_parser("robomemarena-prepare", help="Pin public RoboMemArena materials and training seeds.")
+    arena.add_argument("--study-root", type=Path, required=True)
+    arena.add_argument("--benchmark-root", type=Path, required=True)
+    arena.add_argument("--method", default="PoliAct-CA1")
+    arena.add_argument("--suite", choices=SUITES, default="pilot4")
+    arena.add_argument("--tasks", nargs="+", choices=TASK_METADATA)
+    arena.add_argument("--budget", type=int, default=20)
+    arena.set_defaults(func=_cmd_robomemarena_prepare)
 
     p_hooks = sub.add_parser("gen-hooks", help="Generate out-of-workspace hook policy and agent hooks.json.")
     p_hooks.add_argument("--workspace", required=True)
@@ -740,7 +830,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_mcp.add_argument("--workspace", required=True)
     p_mcp.add_argument("--python-env", default=None)
     p_mcp.add_argument("--no-bwrap", action="store_true")
-    p_mcp.add_argument("--ssh-host", default="127.0.0.1")
+    p_mcp.add_argument("--ssh-host", default=str(IPv4Address(INADDR_LOOPBACK)))
     p_mcp.add_argument("--ssh-port", type=int, default=22)
     p_mcp.add_argument("--ssh-user", default=None)
     p_mcp.add_argument("--remote-python", default=None)
@@ -774,6 +864,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_brk.add_argument("--no-video", action="store_true")
     p_brk.set_defaults(func=_cmd_broker)
 
+    arena_broker = sub.add_parser("robomemarena-broker", help="Serve the persistent EGL training broker.")
+    arena_broker.add_argument("--study-root", type=Path, required=True)
+    arena_broker.add_argument("--benchmark-root", type=Path, required=True)
+    arena_broker.add_argument("--sim-python", type=Path, required=True)
+    arena_broker.add_argument("--workspace-dir", type=Path)
+    arena_broker.add_argument("--ipc-frames-dir", dest="ipc_dir", type=Path)
+    arena_broker.add_argument("--gpus", default="0-3")
+    arena_broker.add_argument("--slots-per-gpu", type=int, default=4)
+    arena_broker.add_argument("--max-concurrent-spawns", type=int, default=8)
+    arena_broker.add_argument("--max-episodes-per-worker", type=int, default=50)
+    arena_broker.add_argument("--no-video", action="store_true")
+    arena_broker.set_defaults(func=_cmd_broker, prewarm_original=0, prewarm_plus=0)
+
     p_ev = sub.add_parser("eval", help="Run Check-3 frozen multi-GPU test evaluation.")
     p_ev.add_argument("--study-root", required=True)
     p_ev.add_argument("--runtime-root", default=None)
@@ -799,9 +902,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     scli_sub = p_scli.add_subparsers(dest="action", required=True)
     scli_sub.add_parser("preflight")
     scli_sub.add_parser("plus-status")
+    scli_sub.add_parser("sim-status")
     p_sex = scli_sub.add_parser("exec")
     p_sex.add_argument("cmd", nargs=argparse.REMAINDER)
-    for act in ("run-original", "run-plus-train"):
+    for act in ("run-original", "run-plus-train", "run-sim"):
         p_run = scli_sub.add_parser(act)
         p_run.add_argument("--policy", required=True)
         p_run.add_argument("--episodes", default=None)
@@ -810,6 +914,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_sf = scli_sub.add_parser("fetch-artifact")
     p_sf.add_argument("--source", choices=["demos", "rollouts", "docs"], required=True)
     p_sf.add_argument("--rel-path", required=True)
+    p_frame = scli_sub.add_parser("fetch-frame")
+    p_frame.add_argument("--source", choices=["demos", "rollouts", "docs"], required=True)
+    p_frame.add_argument("--rel-path", required=True)
+    p_frame.add_argument("--offset", type=int, required=True)
     p_scli.set_defaults(func=_cmd_sandbox_cli)
 
     args = parser.parse_args(argv)

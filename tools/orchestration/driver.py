@@ -1,6 +1,7 @@
 """Execute role-bound actions, keeping the two model histories separate."""
 from __future__ import annotations
 
+import base64
 import json
 from pathlib import Path
 import shlex
@@ -10,7 +11,7 @@ from poliact_harness._ipc import atomic_write_bytes
 from poliact_harness._tree_hash import hash_directory_tree
 from poliact_harness.code_audit import extract_policy_signals, record_code_audit
 
-from .bootstrap import MID, ROOT, STAGE1, STAGE2, save
+from .bootstrap import MID, ROOT, STAGE1, STAGE2, read, save
 from .hook_adapter import Access, Denied, within
 
 
@@ -25,23 +26,40 @@ def bridge(run: Path, task: str, *args: str) -> dict:
 
 
 def status(run: Path, task: str) -> dict:
-    data = bridge(run, task, "plus-status")
-    if (data["task"] != task or data["setting"] != "demo&interaction" or data["budget"] != 10 or data["frozen"] is not False
-            or data["used"] != len(data["attempts"]) or data["remaining"] != 10 - data["used"]
-            or not 0 <= data["used"] <= 10 or not data["training_episodes"]
+    arena = read(run / "manifest.json").get("benchmark") == "robomemarena"
+    data = bridge(run, task, "sim-status" if arena else "plus-status")
+    budget = data["budget"]
+    episodes = data["training_episodes"]
+    if arena and (data.get("benchmark") != "robomemarena" or not 0 <= budget <= 50
+                  or data.get("instance_ids") != [e["episode"] for e in episodes]
+                  or any(int(e["seed"]) < 100 for e in episodes)):
+        raise RuntimeError(f"{task}: invalid RoboMemArena training ledger")
+    if (data["task"] != task or data["setting"] != "demo&interaction" or (not arena and budget != 10)
+            or data["frozen"] is not False or data["used"] != len(data["attempts"])
+            or data["remaining"] != budget - data["used"] or not 0 <= data["used"] <= budget or not episodes
             or any(not a.get("ended_at") for a in data["attempts"])):
         raise RuntimeError(f"{task}: invalid, frozen or open training ledger")
     return data
+
+
+def update_sim_stats(state: dict, data: dict) -> None:
+    outcomes = [a.get("outcome") or {} for a in data["attempts"]]
+    scores = [item.get("csr", item.get("score")) for item in outcomes]
+    state.update(used=data["used"], sim_calls=data["used"],
+                 sim_successes=sum(bool(item.get("success")) for item in outcomes),
+                 best_score=max((score for score in scores if score is not None), default=None),
+                 last_score=scores[-1] if scores else None)
 
 
 def preflight(run: Path, task: str) -> dict:
     report = bridge(run, task, "preflight")
     checks = report.get("checks", {})
     save(run / "preflight" / f"{task}.json", report)
+    arena = read(run / "manifest.json").get("benchmark") == "robomemarena"
+    h5 = checks.get("demos_checked") == 1 and set(checks.get("demos_hashes", {})) == {f"record_dataset_{task}.h5"}
     if (report.get("passed") is not True or not checks.get("network_isolated")
             or not checks.get("public_docs_verified") or not checks.get("public_docs_count")
-            or not checks.get("demos_clean") or checks.get("demos_checked") != 1
-            or set(checks.get("demos_hashes", {})) != {f"record_dataset_{task}.h5"}):
+            or not checks.get("demos_clean") or (not arena and not h5)):
         raise RuntimeError(f"{task}: incomplete isolation, docs or H5 attestation")
     return status(run, task)
 
@@ -74,30 +92,64 @@ def page(data: str, offset: int) -> str:
 
 
 def frame(scope: Access, state: dict, args: list[str], a: dict) -> str:
-    import cv2
-    movie = within(scope.ws / ".sandbox_cache/rollouts", a["path"])
+    offset = a.get("offset")
+    if type(offset) is not int or offset < 0:
+        raise Denied("Frame offset must be a non-negative integer")
+
+    def attach(png: bytes, count: int) -> str:
+        atomic_write_bytes(scope.run / "state" / f"{scope.task}.png", png)
+        state["image"] = True
+        return f"Frame {offset} of {count} attached."
+
+    rel = args[args.index("--rel-path") + 1]
+    cache = scope.ws / ".sandbox_cache/rollouts"
+    movie = within(cache, rel)
     if not movie.is_file():
-        bridge(scope.run, scope.task, *args)
+        resp = bridge(scope.run, scope.task, *args) or {}
+        if resp.get("ok") is False:
+            if resp.get("error") == "no_frame":
+                raise Denied("No frame at that position")
+            if resp.get("error") == "not_found":
+                raise Denied("Video file not found")
+            raise Denied("Cannot fetch video frame")
+        if "png_b64" in resp:
+            return attach(base64.b64decode(resp["png_b64"], validate=True), int(resp["frame_count"]))
+        movie = within(cache, rel)
+        if not movie.is_file():
+            raise Denied("Cannot fetch video frame")
+
+    import cv2
     video = cv2.VideoCapture(str(movie))
     try:
-        video.set(cv2.CAP_PROP_POS_FRAMES, a["offset"])
-        ok, img = video.read()
-        if not ok:
+        if not video.isOpened():
+            raise Denied("No frame at that position")
+        frame_count = max(0, int(video.get(cv2.CAP_PROP_FRAME_COUNT)))
+        ok = offset < frame_count and video.set(cv2.CAP_PROP_POS_FRAMES, offset)
+        img = None
+        if ok:
+            ok, img = video.read()
+        if not ok or img is None:
             raise Denied("No frame at that position")
         ok, encoded = cv2.imencode(".png", img)
         if not ok:
             raise Denied("Cannot encode video frame")
-        atomic_write_bytes(scope.run / "state" / f"{scope.task}.png", encoded.tobytes())
-        state["image"] = True
-        return f"Frame {a['offset']} of {int(video.get(cv2.CAP_PROP_FRAME_COUNT))} attached."
+        return attach(encoded.tobytes(), frame_count)
     finally:
         video.release()
 
 
 def request_review(scope: Access, state: dict, stage: str) -> str:
-    if stage not in (STAGE1, MID, STAGE2) or (stage == STAGE1) != (state["used"] == 0):
-        raise Denied("Review stage does not match Plus usage")
-    if not state["original"]:
+    stage = {"STAGE1": STAGE1, "MID": MID, "STAGE2": STAGE2}.get(stage, stage)
+    if scope.arena:
+        if stage == MID:
+            raise Denied("MID review is disabled on RoboMemArena. Use STAGE1 before the first run-sim "
+                         "and STAGE2 before final delivery.")
+        if stage == STAGE1 and state["used"] > 0:
+            raise Denied("STAGE1 review is only allowed before the first run-sim; "
+                         "use STAGE2 for final pre-freeze review.")
+    if stage not in (STAGE1, MID, STAGE2) or (not scope.arena and (stage == STAGE1) != (state["used"] == 0)):
+        raise Denied("Review stage does not match training usage")
+    if not scope.arena and not state["original"]:
         raise Denied("Complete Original warmup before review")
     if stage == STAGE2 and list(scope.ws.glob("_*.py")):
         raise Denied("Remove temporary scripts before final review")
@@ -196,12 +248,12 @@ def act(scope: Access, state: dict, a: dict, bound: dict) -> str:
     args = shlex.split(bound["CommandLine"])[1:]
     if op == "frame":
         return frame(scope, state, args, a)
-    if op == "plus-status":
+    if op in ("plus-status", "sim-status"):
         data = status(run, task)
         if data["used"] != state["used"]:
             raise RuntimeError("Ledger drift")
         return json.dumps(data)
-    if op == "run-plus-train":
+    if op in ("run-plus-train", "run-sim"):
         data = status(run, task)
         if data["used"] != state["used"]:
             raise RuntimeError("Ledger drift")
@@ -211,13 +263,16 @@ def act(scope: Access, state: dict, a: dict, bound: dict) -> str:
                 or len(a["episodes"]) > data["remaining"]):
             raise Denied("Episode not in current training set or insufficient budget")
     result = bridge(run, task, *args)
-    if op == "run-plus-train":
+    if op in ("run-plus-train", "run-sim"):
         after = status(run, task)
         delta = after["used"] - state["used"]
         if delta < 0 or delta > len(a["episodes"]):
-            raise RuntimeError("Unexpected change in Plus ledger")
-        state["used"] = after["used"]
-        state["plus_success"] = sum(bool((x["outcome"] or {}).get("success")) for x in after["attempts"])
+            raise RuntimeError("Unexpected change in training ledger")
+        if scope.arena:
+            update_sim_stats(state, after)
+        else:
+            state["used"] = after["used"]
+            state["plus_success"] = sum(bool((x["outcome"] or {}).get("success")) for x in after["attempts"])
     if op == "run-original" and not result.get("timed_out") and result["exit_code"] == 0:
         state["original"] += len(a["episodes"])
         try:
