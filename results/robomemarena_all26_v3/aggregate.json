@@ -1,0 +1,40 @@
+{
+  "benchmark": "RoboMemArena",
+  "study": "robomemarena_all26_v3",
+  "protocol": "26 tasks x 50 held-out episodes, seeds 50..99, 0 offline demos, <=50 train rollouts/task (seeds 100..149), calibrated RGB-only",
+  "num_tasks": 26,
+  "num_episodes": 1300,
+  "seed_start": 50,
+  "TSR": 98.0769,
+  "CSR": 98.3846,
+  "total_successes": 1275,
+  "by_suite": {
+    "Transferring": {
+      "num_tasks": 4,
+      "num_episodes": 200,
+      "TSR": 87.5,
+      "CSR": 89.5
+    },
+    "Occlusion": {
+      "num_tasks": 11,
+      "num_episodes": 550,
+      "TSR": 100.0,
+      "CSR": 100.0
+    },
+    "Counting": {
+      "num_tasks": 7,
+      "num_episodes": 350,
+      "TSR": 100.0,
+      "CSR": 100.0
+    },
+    "Sequence": {
+      "num_tasks": 4,
+      "num_episodes": 200,
+      "TSR": 100.0,
+      "CSR": 100.0
+    }
+  },
+  "code_sha256": "97339a6f7a1bb182e3146e03cfd1853d7530ea02cf7347818e661c05c7c49a3f",
+  "framework_sha256": "f098c1c525356c4c21b2602322f2cbe65d69e11a96368ea3bf7d66d13b5dab66",
+  "policies_sha256": "43dfb833a006f2587cfd6a64a3c57e2ab1c76ec9479ac7d1ef55b42366ce6803"
+}

@@ -1,0 +1,27 @@
+task_id	num_trials	seed_start	TSR	CSR	prompt	video_dir
+1	50	50	100.0	100.0	Pick and place cookies into the basket, then pick and place tomato sauce into the same basket.	<EVAL_ROOT>/T01_CookiesTomatoBasket/videos/task1
+2	50	50	100.0	100.0	Pick and place butter into the basket, then pick and place popcorn into the same basket.	<EVAL_ROOT>/T02_ButterPopcornBasket/videos/task2
+3	50	50	100.0	100.0	Pick and place cream into the basket, then pick and place chocolate into the same basket.	<EVAL_ROOT>/T03_CreamChocolateBasket/videos/task3
+4	50	50	100.0	100.0	Open and close each drawer to check it, in this order: top, middle, bottom. Put butter into the drawer that already contains an object.	<EVAL_ROOT>/T04_ButterNonEmptyDrawer/videos/task4
+5	50	50	100.0	100.0	Open and close each drawer to check it, in this order: top, middle, bottom. Put butter into the empty drawer.	<EVAL_ROOT>/T05_ButterEmptyDrawer/videos/task5
+6	50	50	100.0	100.0	Pour tomato sauce over cookies twice and place the sauce bottle into the bowl drainer.	<EVAL_ROOT>/T06_PourSauceCookiesTwice/videos/task6
+7	50	50	100.0	100.0	Pour tomato sauce over the frypan twice and place the sauce bottle into the bowl drainer.	<EVAL_ROOT>/T07_PourSauceFrypanTwice/videos/task7
+8	50	50	100.0	100.0	Pick and place chocolate into the frypan, pour tomato sauce over it twice, then place the sauce bottle into the bowl drainer.	<EVAL_ROOT>/T08_ChocolateFrypanPourSauceTwice/videos/task8
+9	50	50	100.0	100.0	Put butter into the frypan, pour tomato sauce over it twice, then place the sauce bottle into the bowl drainer.	<EVAL_ROOT>/T09_ButterFrypanPourSauceTwice/videos/task9
+10	50	50	100.0	100.0	Pour wine into the mug twice.	<EVAL_ROOT>/T10_PourWineMugTwice/videos/task10
+11	50	50	100.0	100.0	Put cookies into the top drawer, then put butter into the middle drawer.	<EVAL_ROOT>/T11_CookiesTopButterMiddle/videos/task11
+12	50	50	100.0	100.0	Put cookies into the middle drawer and then put chocolate into the same drawer.	<EVAL_ROOT>/T12_CookiesChocolateMiddleDrawer/videos/task12
+13	50	50	100.0	100.0	Put cookies into the middle drawer and then put butter into the same drawer.	<EVAL_ROOT>/T13_CookiesButterMiddleDrawer/videos/task13
+14	50	50	100.0	100.0	Put cookies into the top drawer and put chocolate into another drawer.	<EVAL_ROOT>/T14_CookiesChocolateDrawers/videos/task14
+15	50	50	100.0	100.0	Pick and place butter into the frypan, then pour milk over it twice.	<EVAL_ROOT>/T15_ButterFrypanPourMilkTwice/videos/task15
+16	50	50	100.0	100.0	Pick milk from the table, pour it into the mug twice, then place the milk container into the bowl drainer.	<EVAL_ROOT>/T16_PourMilkMugTwice/videos/task16
+17	50	50	100.0	100.0	Put butter into the middle drawer and then put chocolate into the same drawer.	<EVAL_ROOT>/T17_ButterChocolateMiddleDrawer/videos/task17
+18	50	50	98.0	98.0	Pick and place chocolate and butter from cabinet1 to cabinet2, respectively.	<EVAL_ROOT>/T18_ChocolateButterCabinet/videos/task18
+19	50	50	56.0	64.0	Pick and place tomato sauce, milk, and orange juice from cabinet1 to cabinet2, in that order.	<EVAL_ROOT>/T19_SauceMilkJuiceCabinet/videos/task19
+20	50	50	100.0	100.0	Put cookies into the microwave and then put chocolate into the location where the cookies were placed.	<EVAL_ROOT>/T20_CookiesChocolateMicrowave/videos/task20
+21	50	50	100.0	100.0	Put butter into the microwave and then put chocolate into the location where the butter was placed.	<EVAL_ROOT>/T21_ButterChocolateMicrowave/videos/task21
+22	50	50	100.0	100.0	Pour tomato sauce over cookies twice, then put the cookies into the microwave.	<EVAL_ROOT>/T22_PourSauceCookiesMicrowave/videos/task22
+23	50	50	100.0	100.0	Put cream into the microwave and then put popcorn into the location where the cream was placed.	<EVAL_ROOT>/T23_CreamPopcornMicrowave/videos/task23
+24	50	50	100.0	100.0	Put cookies into the microwave and then put popcorn into the location where the cookies were placed.	<EVAL_ROOT>/T24_CookiesPopcornMicrowave/videos/task24
+25	50	50	96.0	96.0	First pick and place butter from plate1 to plate2, then pick and place cream from plate1 to plate2.	<EVAL_ROOT>/T25_ButterCreamPlate/videos/task25
+26	50	50	100.0	100.0	Pick and place chocolate and cream from plate1 to plate2, respectively.	<EVAL_ROOT>/T26_ChocolateCreamPlate/videos/task26

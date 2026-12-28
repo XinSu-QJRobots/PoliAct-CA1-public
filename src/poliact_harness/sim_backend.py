@@ -183,7 +183,9 @@ class _PersistentWorkerPool:
         log_dir: Path,
         max_episodes_per_worker: int = 50,
         max_concurrent_spawns: int = 8,
+        launcher: Callable[[str, int], tuple[list[str], dict[str, str]]] | None = None,
     ) -> None:
+        self.launcher = launcher
         self.log_dir = Path(log_dir).resolve()
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.max_episodes_per_worker = max(1, int(max_episodes_per_worker))
@@ -292,25 +294,15 @@ class _PersistentWorkerPool:
         if stale is not None:
             _terminate_proc(stale.proc, stale.stderr_fh)
 
-        env = _worker_env(
-            gpu_id=gpu_id,
-            domain=domain,
-            harness_src=harness_src,
-            benchmark_src=benchmark_src,
-            original_overlay_root=original_overlay_root,
-        )
-        cmd = [
-            sim_python,
-            "-m",
-            "poliact_harness.sim_worker",
-            "--domain",
-            domain,
-            "--persistent",
-            "--conditioning-video-frames",
-            str(int(conditioning_video_frames)),
-        ]
-        if not save_video:
-            cmd.append("--no-video")
+        if self.launcher is not None:
+            cmd, env = self.launcher(sim_python, gpu_id)
+        else:
+            env = _worker_env(gpu_id=gpu_id, domain=domain, harness_src=harness_src,
+                              benchmark_src=benchmark_src, original_overlay_root=original_overlay_root)
+            cmd = [sim_python, "-m", "poliact_harness.sim_worker", "--domain", domain,
+                   "--persistent", "--conditioning-video-frames", str(int(conditioning_video_frames))]
+            if not save_video:
+                cmd.append("--no-video")
 
         stderr_path = self.log_dir / f"worker_g{gpu_id}_s{slot_idx}_{domain}.stderr.log"
         stderr_fh = stderr_path.open("a", encoding="utf-8")
@@ -399,7 +391,6 @@ class SubprocessSimBackend:
         record_mode: str = "full",
         worker_pool: _PersistentWorkerPool | None = None,
     ) -> None:
-        del seed  # episode index selects the pinned benchmark seed
         self._gpu_pool = gpu_pool
         self._worker_pool = worker_pool
         self._pooled_worker: _PooledWorker | None = None
@@ -446,6 +437,8 @@ class SubprocessSimBackend:
                 resp = self._rpc(
                     {
                         "op": "reset",
+                        "seed": int(seed),
+                        "domain": domain,
                         "task": task,
                         "episode": int(episode),
                         "action_space": action_space,
@@ -633,6 +626,7 @@ def make_subprocess_backend_factory(
     reuse_workers: bool = False,
     max_episodes_per_worker: int = 50,
     max_concurrent_spawns: int = 8,
+    launcher: Callable[[str, int], tuple[list[str], dict[str, str]]] | None = None,
 ) -> BackendFactory:
     """Create a backend factory pinned to exclusive GPU slots (optionally reusing warm workers per slot)."""
     sim_py = os.path.abspath(str(sim_python))
@@ -642,6 +636,7 @@ def make_subprocess_backend_factory(
     ipc_root = str(Path(ipc_frames_dir).resolve())
     worker_pool = (
         _PersistentWorkerPool(
+            launcher=launcher,
             log_dir=gpu_pool.lock_dir,
             max_episodes_per_worker=max_episodes_per_worker,
             max_concurrent_spawns=max_concurrent_spawns,

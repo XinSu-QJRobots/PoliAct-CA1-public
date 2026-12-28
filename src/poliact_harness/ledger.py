@@ -8,9 +8,10 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-from typing import Any
+from typing import Any, Sequence
 
 from .materials import file_identity
+from .robomemarena.tasks import TASK_METADATA, TRAIN_SEEDS, assert_train_seed
 
 VALID_SETTINGS: dict[str, str] = {
     "zero-shot": "zero-shot",
@@ -99,16 +100,39 @@ class RolloutLedger:
         method: str,
         setting: str,
         budget: int,
-        training_episodes: dict[str, list[dict[str, Any]]],
+        training_episodes: dict[str, list[dict[str, Any]]] | None = None,
         source_fingerprint: dict[str, Any],
+        benchmark: str = "robomme",
+        tasks: Sequence[str] | None = None,
     ) -> "RolloutLedger":
         norm_setting = VALID_SETTINGS.get(setting.strip().lower())
         if norm_setting is None:
             raise ValueError(f"Unsupported setting: {setting!r}")
         if norm_setting in ("zero-shot", "demo-only") and budget != 0:
             raise ValueError(f"Setting {norm_setting!r} requires budget == 0, got {budget}")
-        if budget < 0 or budget > 10:
-            raise ValueError(f"RoboMME-Plus per-task budget must be in [0, 10], got {budget}")
+        if benchmark == "robomemarena":
+            if not 0 <= budget <= 50:
+                raise ValueError("RoboMemArena per-task budget must be in [0, 50]")
+            names = list(tasks if tasks is not None else (training_episodes or TASK_METADATA))
+            if not names or len(set(names)) != len(names) or not set(names) <= TASK_METADATA.keys():
+                raise ValueError("Expected unique, supported RoboMemArena tasks")
+            if training_episodes is None:
+                training_episodes = {name: [{"episode": i, "seed": seed} for i, seed in enumerate(TRAIN_SEEDS)]
+                                     for name in names}
+            if set(training_episodes) != set(names):
+                raise ValueError("Task set does not match training_episodes")
+            for eps in training_episodes.values():
+                seeds = [assert_train_seed(ep["seed"]) for ep in eps]
+                if (not eps or len(set(seeds)) != len(eps)
+                        or any(ep["episode"] != i for i, ep in enumerate(eps))):
+                    raise ValueError("Expected consecutive episode indices and unique training seeds")
+        elif benchmark == "robomme":
+            if budget < 0 or budget > 10:
+                raise ValueError(f"RoboMME-Plus per-task budget must be in [0, 10], got {budget}")
+            if training_episodes is None:
+                raise ValueError("RoboMME requires training_episodes")
+        else:
+            raise ValueError(f"Unsupported benchmark: {benchmark!r}")
 
         ledger = cls(study_root)
         if ledger.db_path.exists() or ledger.binding_json_path.exists():
@@ -118,6 +142,7 @@ class RolloutLedger:
         ledger.rollouts_root.mkdir(parents=True, exist_ok=True)
 
         config_payload = {
+            **({"benchmark": benchmark} if benchmark == "robomemarena" else {}),
             "method": method,
             "setting": norm_setting,
             "budget": int(budget),
@@ -261,6 +286,8 @@ class RolloutLedger:
         used = len(attempts)
         return {
             "task": task,
+            "benchmark": cfg.get("benchmark", "robomme"),
+            "instance_ids": [int(e["episode"]) for e in eps],
             "method": cfg["method"],
             "setting": cfg["setting"],
             "budget": budget,
@@ -303,6 +330,12 @@ class RolloutLedger:
         if task not in study["training_episodes"]:
             raise KeyError(f"Unknown task {task!r}")
         valid_eps: list[dict[str, Any]] = study["training_episodes"][task]
+        arena = cfg.get("benchmark") == "robomemarena"
+        if arena:
+            if task not in TASK_METADATA:
+                raise KeyError(task)
+            if seed is not None:
+                assert_train_seed(seed)
         budget = int(cfg["budget"])
 
         conn = _connect(self.db_path, read_only=False)
@@ -345,6 +378,8 @@ class RolloutLedger:
                 )
                 selection = "auto_cursor"
 
+            if arena:
+                assert_train_seed(chosen["seed"])
             started_at = _utc_now()
             cur = conn.execute(
                 "INSERT INTO attempts (task, episode, seed, started_at) VALUES (?, ?, ?, ?)",

@@ -29,6 +29,7 @@ import numpy as np
 from ._ipc import JsonLineUnixServer, unix_json_rpc
 from .audit_daemon import AuditStore
 from .ledger import RolloutLedger
+from .robomemarena.tasks import ACTION_SPACES, TRAIN_DOMAIN, assert_train_seed
 from .sim_backend import (
     BackendFactory,
     GpuSlotPool,
@@ -58,7 +59,7 @@ def _save_frame_batch(ipc_dir: Path, session_id: str, batch_idx: int, frames: li
             for cam_name, cam in (frame.get("cameras") or {}).items():
                 if "rgb" in cam:
                     arrays[f"{cam_name}_rgb"] = np.ascontiguousarray(cam["rgb"], dtype=np.uint8)
-                if "depth_m" in cam:
+                if cam.get("depth_m") is not None:
                     arrays[f"{cam_name}_depth_m"] = np.ascontiguousarray(cam["depth_m"], dtype=np.float32)
                 cams_meta[cam_name] = {
                     "intrinsics": np.asarray(cam["intrinsics"], dtype=float).tolist(),
@@ -87,6 +88,9 @@ def _save_frame_batch(ipc_dir: Path, session_id: str, batch_idx: int, frames: li
                     "eef_state": np.asarray(frame.get("eef_state", []), dtype=float).tolist(),
                     "gripper_state": np.asarray(frame.get("gripper_state", []), dtype=float).tolist(),
                     "cameras": cams_meta,
+                    "extra": {key: frame["extra"][key] for key in
+                              ("robot_base_pos", "image_shape_hw", "raw_gripper_qpos")
+                              if key in (frame.get("extra") or {})},
                 }
             )
     bin_path.chmod(0o444)
@@ -108,6 +112,7 @@ class _ActiveSession:
     policy_revision: str | None = None
     batch_counter: int = 0
     closed: bool = False
+    close_result: dict[str, Any] = field(default_factory=dict)
     last_activity: float = field(default_factory=time.monotonic)
     lock: threading.RLock = field(default_factory=threading.RLock)
 
@@ -180,9 +185,12 @@ class SimulatorBrokerCore:
         record_mode: str = "full",
     ) -> dict[str, Any]:
         self._reap_idle_sessions()
-        if domain not in ("original", "plus_train"):
+        arena = self.ledger.verify_binding().get("benchmark") == "robomemarena"
+        if domain not in ((TRAIN_DOMAIN,) if arena else ("original", "plus_train")):
             raise ValueError(f"Unsupported simulator domain: {domain!r}")
-        if action_space not in ("joint_angle", "ee_pose", "waypoint", "joint_servo"):
+        if arena and seed is not None:
+            assert_train_seed(seed)
+        if action_space not in (ACTION_SPACES if arena else ("joint_angle", "ee_pose", "waypoint", "joint_servo")):
             raise ValueError(f"Unsupported action_space: {action_space!r}")
         if record_mode not in ("full", "failures_only"):
             raise ValueError(f"Unsupported record_mode: {record_mode!r}")
@@ -235,9 +243,10 @@ class SimulatorBrokerCore:
         effective_record_mode: str,
     ) -> dict[str, Any]:
         session_id = uuid.uuid4().hex[:12]
-        if domain == "plus_train":
+        if domain in ("plus_train", TRAIN_DOMAIN):
             # 1. Snapshot workspace automatically before reserving start
-            snap = self.audit_store.snapshot_workspace(self.workspace_dir, reason=f"pre_plus_reset:{task}")
+            reason = "pre_plus_reset" if domain == "plus_train" else "pre_sim_reset"
+            snap = self.audit_store.snapshot_workspace(self.workspace_dir, reason=f"{reason}:{task}")
             effective_rev = str(policy_revision or snap["revision"])
             if not self.audit_store.has_revision(effective_rev):
                 effective_rev = snap["revision"]
@@ -448,7 +457,7 @@ class SimulatorBrokerCore:
     def _finish_session(self, sess: _ActiveSession, *, error: str | None = None) -> dict[str, Any]:
         session_id = sess.session_id
         if sess.closed:
-            return {"ok": True, "op": "close", "session_id": session_id, "already_closed": True}
+            return {**sess.close_result, "already_closed": True}
         sess.closed = True
         try:
             outcome = sess.backend.close(error=error)
@@ -473,7 +482,8 @@ class SimulatorBrokerCore:
                 summary_path.chmod(0o644)
             summary_path.write_text(json.dumps(final_outcome, indent=2, sort_keys=True) + "\n", encoding="utf-8")
             summary_path.chmod(0o444)
-            for media_name in ("rollout.mp4", "rollout_rgbd.h5", "actions.jsonl", "observations.jsonl"):
+            recording = "rollout_rgb.h5" if sess.domain == TRAIN_DOMAIN else "rollout_rgbd.h5"
+            for media_name in ("rollout.mp4", recording, "actions.jsonl", "observations.jsonl"):
                 src_media = sess.output_dir / media_name
                 if src_media.is_file():
                     dst_media = pub_dir / media_name
@@ -515,7 +525,7 @@ class SimulatorBrokerCore:
             with (sess.output_dir / "events.jsonl").open("a", encoding="utf-8") as ef:
                 ef.write(json.dumps({"event": "close", "error": error, "success": bool(outcome.get("success"))}) + "\n")
 
-        return {
+        sess.close_result = {
             "ok": True,
             "op": "close",
             "session_id": session_id,
@@ -524,6 +534,7 @@ class SimulatorBrokerCore:
             "error": error,
             "published_rollout_relpath": published_rel,
         }
+        return sess.close_result
 
     def close_run(self, client_run_id: str, *, error: str | None = None) -> dict[str, Any]:
         if not client_run_id:

@@ -9,4 +9,9 @@ if [ ! -x "$python" ] || [ ! -f "$root/src/poliact_harness/cli.py" ]; then
 fi
 export PYTHONPATH="$root/src" PYTHONDONTWRITEBYTECODE=1
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
-exec "$python" -B -P -s "$@"
+if "$python" -I -S -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
+    exec "$python" -B -P -s "$@"
+fi
+# Python 3.10 prepends cwd for -m, so launch from the selected checkout's src.
+cd "$root/src"
+exec "$python" -B -s "$@"

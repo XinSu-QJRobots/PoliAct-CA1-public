@@ -29,7 +29,7 @@ def _terminal_label(resp: dict[str, Any]) -> str | None:
 class SandboxRobotIO:
     """Implements RobotIO on top of poliact_harness.policy_driver.EpisodeClient.
 
-    Runs inside the offline sandbox with zero simulator imports; raw RGB-D arrays
+    Runs inside the offline sandbox with zero simulator imports. RGB and optional depth
     are loaded from read-only IPC NPZ descriptors written by the host broker.
     """
 
@@ -73,16 +73,18 @@ class SandboxRobotIO:
 
         cameras: dict[str, Camera] = {}
         for cam_name, cam_meta in (desc.get("cameras") or {}).items():
+            if cam_meta.get("intrinsics") is None or cam_meta.get("camera_to_world") is None:
+                continue
             rgb = arrays[f"{cam_name}_rgb"]
-            depth_m = arrays[f"{cam_name}_depth_m"]
+            depth_m = arrays.get(f"{cam_name}_depth_m")
             cameras[cam_name] = Camera(
                 rgb=rgb,
-                depth_m=depth_m,
-                intrinsics=np.asarray(cam_meta["intrinsics"], dtype=float),
-                camera_to_world=np.asarray(cam_meta["camera_to_world"], dtype=float),
+                depth_m=depth_m if depth_m is not None and depth_m.size > 0 else None,
+                intrinsics=cam_meta["intrinsics"],
+                camera_to_world=cam_meta["camera_to_world"],
             )
         tcp = np.asarray(desc.get("eef_state", arrays.get("eef_state")), dtype=float)[:6]
-        joints = np.asarray(desc.get("joint_state", arrays.get("joint_state")), dtype=float)[:7]
+        joints = np.asarray(desc.get("joint_state", arrays.get("joint_state")), dtype=float)
         fingers = np.asarray(desc.get("gripper_state", arrays.get("gripper_state")), dtype=float).reshape(-1)
         terminal = _terminal_label(packet) if is_last else None
         err_msg = str(packet.get("error_message") or "")
@@ -103,6 +105,7 @@ class SandboxRobotIO:
             control_dt=self.control_dt,
             terminal=terminal,
             feedback=feedback,
+            extra=dict(desc.get("extra") or {}),
         )
 
     def _ingest_packet(self, packet: dict[str, Any]) -> Observation:

@@ -250,7 +250,24 @@ def latest_passing_audit(audit_root: Path, task: str, policy_sha256: str) -> dic
     return latest
 
 
-def verify_code_audit_gate(audit_root: Path, task: str, policy_dir: Path) -> dict[str, Any]:
+def verify_code_audit_gate(audit_root: Path, task: str, policy_dir: Path, *,
+                           required_stage: str | None = None) -> dict[str, Any]:
     sha = hash_directory_tree(policy_dir)["tree_sha256"]
-    record = latest_passing_audit(audit_root, task, sha)
+    if required_stage is None:
+        record = latest_passing_audit(audit_root, task, sha)
+    else:
+        # A newer rejection, different stage or changed source invalidates an earlier PASS.
+        alias = {"STAGE1": "stage1_pre_plus", "STAGE2": "stage2_pre_freeze"}[required_stage]
+        path = _record_path(audit_root, task)
+        record = None
+        if path.is_file():
+            with path.open(encoding="utf-8") as f:
+                fcntl.flock(f, fcntl.LOCK_SH)
+                for line in f:
+                    record = json.loads(line)
+        if record is not None and (
+            record.get("verdict") != "PASS" or record.get("stage") not in (alias, required_stage)
+            or record.get("task") != task or record.get("policy_sha256") != sha or not record.get("auditor_id")
+        ):
+            record = None
     return {"passed": record is not None, "task": task, "policy_sha256": sha, "record": record}

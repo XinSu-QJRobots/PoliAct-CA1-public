@@ -327,12 +327,15 @@ def save_observation(observation: Observation, path: str | Path) -> None:
         "control_dt": observation.control_dt,
         "terminal": observation.terminal,
         "feedback": observation.feedback,
+        "extra": plain(observation.extra),
         "cameras": list(observation.cameras),
     }
     arrays["metadata"] = np.array(json.dumps(meta, allow_nan=False))
     for name, cam in observation.cameras.items():
-        for field_name in ("rgb", "depth_m", "intrinsics", "camera_to_world"):
+        for field_name in ("rgb", "intrinsics", "camera_to_world"):
             arrays[f"{name}/{field_name}"] = getattr(cam, field_name)
+        if cam.has_depth:
+            arrays[f"{name}/depth_m"] = cam.depth_m
     np.savez_compressed(path, **arrays)
 
 
@@ -341,7 +344,12 @@ def load_observation(path: str | Path) -> Observation:
     with np.load(path, allow_pickle=False) as archive:
         meta = json.loads(str(archive["metadata"]))
         cams = {
-            name: Camera(*(archive[f"{name}/{k}"] for k in ("rgb", "depth_m", "intrinsics", "camera_to_world")))
+            name: Camera(
+                archive[f"{name}/rgb"],
+                archive.get(f"{name}/depth_m"),
+                archive[f"{name}/intrinsics"],
+                archive[f"{name}/camera_to_world"],
+            )
             for name in meta.pop("cameras")
         }
         ref = FrameRef(**meta.pop("ref"))

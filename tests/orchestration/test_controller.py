@@ -1,8 +1,11 @@
 """Controller integration with offline, synthetic task and model results."""
+import base64
 import json
 from pathlib import Path
+import subprocess
 import sys
 import threading
+from unittest.mock import Mock
 
 import pytest
 
@@ -12,12 +15,17 @@ from tools.orchestration.hook_adapter import Access, Denied
 TASK = b.TASKS[0]
 
 
-def init(tmp, tasks=(TASK,), client=None, template=None):
-    bench, run = tmp / "benchmark", tmp / "controller/synthetic"
+def public_docs(tmp):
+    bench = tmp / "benchmark"
     for name, rel in b.PUBLIC.items():
         (bench / rel).parent.mkdir(parents=True, exist_ok=True)
         (bench / rel).write_text(name)
-    b.initialize(run, tasks=list(tasks), benchmark=bench,
+    return bench
+
+
+def init(tmp, tasks=(TASK,), client=None, template=None):
+    run = tmp / "controller/synthetic"
+    b.initialize(run, tasks=list(tasks), benchmark=public_docs(tmp),
                  template=template or {"mode": "local", "study_root": str(tmp / "host/synthetic")},
                  client=client or Path(sys.executable), model="development")
     return run
@@ -47,6 +55,40 @@ def test_private_bootstrap_and_pins(tmp_path):
     guide.write_text("different")
     with pytest.raises(ValueError, match="Modified"):
         b.verify(run)
+
+
+@pytest.mark.parametrize("benchmark", ["robomme", "robomemarena"])
+def test_bootstrap_pins_benchmark_documents(tmp_path, benchmark):
+    arena = benchmark == "robomemarena"
+    run = tmp_path / "controller/synthetic"
+    bench = public_docs(tmp_path)
+    b.initialize(run, benchmark=benchmark, benchmark_root=bench, client=Path(sys.executable),
+                 model="synthetic", template={"mode": "local", "study_root": str(tmp_path / "host/synthetic")})
+    manifest = b.verify(run)
+    assert manifest["tasks"] == list(b.SUITES["all"] if arena else b.TASKS)
+    prompts = b.ROOT / ("prompts/robomemarena" if arena else "prompts")
+    guides = b.ROOT / ("prompts/task_guides/robomemarena" if arena else "prompts/task_guides")
+    common = {
+        "UNIVERSAL_PROMPT.md": prompts / "UNIVERSAL_PROMPT.md",
+        "FRAMEWORK_API.md": b.ROOT / ("docs/ROBOMEMARENA_API.md" if arena else "docs/FRAMEWORK_API.md"),
+    }
+    expected = {
+        "controls/trainer.md": prompts / "SUBAGENT_SYSTEM_PROMPT.md",
+        "controls/auditor.md": prompts / "CODE_AUDITOR_SYSTEM_PROMPT.md",
+    }
+    for name, path in b.PUBLIC.items():
+        expected[f"auditor_docs/{name}"] = prompts / "PUBLIC_RULES.md" if arena else bench / path
+    for name, source in common.items():
+        expected[f"auditor_docs/{name}"] = source
+    for task in manifest["tasks"]:
+        guide = f"TASK_GUIDE_{task}.md"
+        expected[f"workspaces/{task}/{guide}"] = guides / guide
+        for name, source in common.items():
+            expected[f"workspaces/{task}/{name}"] = source
+    assert {path for path in manifest["inputs"] if path.endswith(".md")} == set(expected)
+    for dest, source in expected.items():
+        assert manifest["inputs"][dest] == b.sha256_file(source)
+        assert (run / dest).read_bytes() == source.read_bytes()
 
 
 def test_ssh_task_binding(tmp_path):
@@ -115,6 +157,21 @@ def test_wrong_id_link_escape_and_changed_revision(tmp_path):
         driver.review(auditor, state, action("record", "PASS", "OK", match=state["target"]))
 
 
+@pytest.mark.parametrize("stage", ["MID", b.MID])
+def test_robomme_mid_review_after_training_start(tmp_path, stage):
+    run = init(tmp_path)
+    state = b.read(run / "state" / f"{TASK}.json")
+    bind(run, state, "trainer")
+    scope = Access(run, state, "trainer")
+    (scope.policy / "policy.py").write_text("pass\n")
+    state.update(original=1)
+    with pytest.raises(Denied):
+        driver.request_review(scope, state, stage)
+    state.update(used=1)
+    driver.request_review(scope, state, stage)
+    assert state["phase"] == "review" and state["review"] == b.MID
+
+
 def test_cli_events_and_resume(tmp_path):
     client = tmp_path / "client"
     client.write_text(f"#!{sys.executable}\n" + """
@@ -149,6 +206,151 @@ print(json.dumps({'type':'turn.completed','usage':{'input_tokens':n*10,'output_t
                      (raw.replace("turn.completed", "turn.failed"), None), ("", None)):
         with pytest.raises(ValueError):
             session.parse_events(bad, sid)
+
+
+def test_cli_events_reconnect():
+    reply = action("plus-status")
+    events = [
+        {"type": "thread.started", "thread_id": "trainer-test"},
+        {"type": "error", "message": "Reconnecting... 1/5 (stream disconnected before completion)"},
+        {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(reply)}},
+        {"type": "turn.completed"},
+    ]
+    assert session.parse_events("\n".join(map(json.dumps, events)), "trainer-test") == ("trainer-test", reply, {})
+    events[1]["message"] = "Invalid model"
+    with pytest.raises(ValueError, match="^Unexpected or failed event: error$"):
+        session.parse_events("\n".join(map(json.dumps, events)), "trainer-test")
+
+
+@pytest.fixture
+def cli_turn(tmp_path, monkeypatch):
+    run = tmp_path
+    (run / "bindings").mkdir()
+    (run / "controls").mkdir()
+    (run / "controls" / "trainer.md").write_text("Synthetic trainer")
+    state = {"task": TASK, "sessions": {}, "phase": "develop", "used": 0, "message": "Synthetic result"}
+    manifest = {"client": sys.executable, "model": "development", "effort": None}
+    log = run / "turn"
+    log.mkdir()
+    monkeypatch.setattr(session.time, "sleep", lambda _: None)
+    return run, manifest, state, log
+
+
+@pytest.mark.parametrize("failure,resume", [
+    ("timeout", False), ("disconnect", True), ("incomplete", True), ("error-event", True),
+])
+def test_cli_turn_retries(cli_turn, monkeypatch, failure, resume):
+    run, manifest, state, log = cli_turn
+    if resume:
+        bind(run, state, "trainer")
+    sessions = state["sessions"].copy()
+    bindings = sorted((run / "bindings").iterdir())
+    sid = sessions.get("trainer", "successful-thread")
+    reply = action("plus-status")
+    partial = (json.dumps({"type": "thread.started", "thread_id": sessions.get("trainer", "failed-thread")})
+               + "\n").encode()
+    if failure == "error-event":
+        partial += (json.dumps({"type": "error", "message": "Connection reset by peer"}) + "\n").encode()
+    complete = ("\n".join(json.dumps(event) for event in (
+        {"type": "thread.started", "thread_id": sid},
+        {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(reply)}},
+        {"type": "turn.completed", "usage": {"input_tokens": 10}},
+    )) + "\n").encode()
+    diagnostic = b"Connection RESET" if failure == "disconnect" else b"partial attempt"
+    calls = []
+
+    def fake_client(args, *, input, stdout, stderr, timeout, **kwargs):
+        assert timeout == 900
+        assert state["sessions"] == sessions
+        assert sorted((run / "bindings").iterdir()) == bindings
+        assert not (log / "turn.json").exists()
+        calls.append((args.copy(), input))
+        if len(calls) == 1:
+            stdout.write(partial)
+            stderr.write(diagnostic)
+            if failure == "timeout":
+                raise subprocess.TimeoutExpired(args, timeout)
+            return subprocess.CompletedProcess(args, int(failure == "disconnect"))
+        stdout.write(complete)
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(session.subprocess, "run", fake_client)
+    assert session.turn(run, manifest, state, "trainer", log) == reply
+    assert len(calls) == 2 and calls[0] == calls[1]
+    assert (log / "events.attempt1.jsonl").read_bytes() == partial
+    assert (log / "stderr.attempt1.log").read_bytes() == diagnostic
+    assert (log / "events.jsonl").read_bytes() == complete
+    assert (log / "stderr.log").read_bytes() == b""
+    assert state["sessions"] == {"trainer": sid}
+    assert {p.name for p in (run / "bindings").iterdir()} == {sid}
+    assert b.read(log / "turn.json") == {
+        "session": sid, "role": "trainer", "task": TASK, "usage": {"input_tokens": 10},
+    }
+
+
+@pytest.mark.parametrize("diagnostic,attempts", [
+    (None, 4), (b"server_error", 4), (b"Upstream failure", 4),
+    (b"401 UNAUTHORIZED: connection closed", 1), (b"server_error: invalid_api_key", 1),
+])
+def test_cli_turn_terminal_failure(cli_turn, monkeypatch, diagnostic, attempts):
+    run, manifest, state, log = cli_turn
+    assert session.MAX_TRANSIENT_RETRIES == 3
+    delays = []
+    monkeypatch.setattr(session.time, "sleep", delays.append)
+    timeouts = []
+    calls = []
+
+    def fake_client(args, *, stdout, stderr, timeout, **kwargs):
+        calls.append(args)
+        stdout.write(str(len(calls)).encode())
+        if diagnostic is None:
+            timeouts.append(subprocess.TimeoutExpired(args, timeout))
+            raise timeouts[-1]
+        stderr.write(diagnostic)
+        return subprocess.CompletedProcess(args, 1)
+
+    monkeypatch.setattr(session.subprocess, "run", fake_client)
+    expected = subprocess.TimeoutExpired if diagnostic is None else RuntimeError
+    with pytest.raises(expected) as raised:
+        session.turn(run, manifest, state, "trainer", log)
+    if diagnostic is None:
+        assert raised.value is timeouts[-1]
+    else:
+        assert "Client exited 1" in str(raised.value)
+        assert (log / "stderr.log").read_bytes() == diagnostic
+    assert len(calls) == attempts
+    assert delays == [5.0, 15.0, 30.0][:attempts - 1]
+    assert (log / "events.jsonl").read_text() == str(attempts)
+    assert {p.name for p in log.glob("*.attempt*")} == {
+        name for attempt in range(1, attempts)
+        for name in (f"events.attempt{attempt}.jsonl", f"stderr.attempt{attempt}.log")
+    }
+    assert state["sessions"] == {}
+    assert not list((run / "bindings").iterdir())
+    assert not (log / "turn.json").exists()
+
+
+@pytest.mark.parametrize("message,stderr,code,attempts", [
+    ("server_error", b"", 0, 4),
+    ("upstream", b"", 1, 4),
+    ("upstream", b"authentication failed", 0, 1),
+    ("403 forbidden", b"server_error", 1, 1),
+])
+def test_retry_checks_both_error_streams(cli_turn, monkeypatch, message, stderr, code, attempts):
+    run, manifest, state, log = cli_turn
+    events = [{"type": "thread.started", "thread_id": "synthetic"}, {"type": "error", "message": message}]
+    calls = []
+
+    def failed_client(args, **kwargs):
+        calls.append(args)
+        kwargs["stdout"].write("\n".join(map(json.dumps, events)).encode())
+        kwargs["stderr"].write(stderr)
+        return subprocess.CompletedProcess(args, code)
+
+    monkeypatch.setattr(session.subprocess, "run", failed_client)
+    with pytest.raises(RuntimeError if code else ValueError):
+        session.turn(run, manifest, state, "trainer", log)
+    assert len(calls) == attempts and state["sessions"] == {}
 
 
 class FakeHost:
@@ -292,7 +494,6 @@ def test_preflight_and_budget_fail_closed(tmp_path, monkeypatch):
     assert s["phase"] == "blocked"
 
 
-
 def test_generated_wrapper_reads_real_ledger(tmp_path):
     from poliact_harness.ledger import RolloutLedger
 
@@ -343,7 +544,9 @@ def test_pause_before_host_contact_and_home_collision(tmp_path, monkeypatch):
 def test_opt_in_local_cli_contract(tmp_path, monkeypatch):
     """Exercise the real CLI offline using only synthetic, deterministic loopback responses."""
     import http.server
+    from ipaddress import IPv4Address
     import os
+    from socket import INADDR_LOOPBACK
 
     executable = os.environ.get("POLIACT_TEST_CLI")
     if not executable:
@@ -387,14 +590,15 @@ def test_opt_in_local_cli_contract(tmp_path, monkeypatch):
                 self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
 
     monkeypatch.delenv("CODEX_API_KEY", raising=False)
+    loopback = str(IPv4Address(INADDR_LOOPBACK))
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
-        value = "localhost,127.0.0.1" if name == "NO_PROXY" else "http://127.0.0.1:1"
+        value = f"localhost,{loopback}" if name == "NO_PROXY" else f"http://{loopback}:1"
         for key in (name.lower(), name):
             monkeypatch.setenv(key, value)
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as endpoint:
+    with http.server.ThreadingHTTPServer((loopback, 0), Fixture) as endpoint:
         service = threading.Thread(target=endpoint.serve_forever, daemon=True)
         service.start()
-        url = f"http://127.0.0.1:{endpoint.server_port}/v1"
+        url = f"http://{loopback}:{endpoint.server_port}/v1"
         client_command, client_turn = session.command, session.turn
 
         def local_command(*args):
@@ -507,3 +711,287 @@ def test_remote_python_selects_sibling_checkout(tmp_path):
                             capture_output=True, check=True, text=True)
     assert result.stdout.strip() == "new two words"
     assert not list((root / "src").rglob("*.pyc"))
+
+
+def test_robomemarena_cli_provider_pins_and_ledger(tmp_path, monkeypatch):
+    import subprocess
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        import tomli as tomllib
+
+    from poliact_harness.ledger import RolloutLedger
+
+    host = tmp_path / "host/arena"
+    run = tmp_path / "controller/arena"
+    bridge = tmp_path / "bridge.json"
+    b.save(bridge, {"mode": "local", "study_root": str(host)})
+    tasks = b.SUITES["pilot4"]
+    ledger = RolloutLedger.initialize(host, method="PoliAct-CA1", setting="hybrid", budget=20,
+                                      benchmark="robomemarena", tasks=tasks,
+                                      source_fingerprint={"fingerprint_sha256": "synthetic"})
+    cmd = [sys.executable, "-m", "tools.orchestration"]
+    subprocess.run([*cmd, "init", "--run", str(run), "--benchmark", "robomemarena",
+                    "--benchmark-root", str(tmp_path), "--suite", "pilot4", "--bridge", str(bridge),
+                    "--client", sys.executable, "--model", "synthetic", "--provider-name", "offline-test",
+                    "--base-url", "https://provider.invalid/v1", "--api-key-env", "SYNTHETIC_TOKEN",
+                    "--direct-no-proxy"], check=True)
+    result = subprocess.run([*cmd, "verify", "--run", str(run)], check=True, text=True, capture_output=True)
+    assert result.stdout.splitlines() == [f"{task} verified" for task in tasks]
+    manifest = b.verify(run)
+    assert manifest["benchmark"] == "robomemarena" and manifest["tasks"] == list(tasks)
+    config = tomllib.loads((run / "client-home/config.toml").read_text())
+    provider = config["model_providers"]["offline-test"]
+    assert config["model_provider"] == "offline-test"
+    assert provider == dict(name="offline-test", env_key="SYNTHETIC_TOKEN", base_url="https://provider.invalid/v1",
+                            wire_api="responses", supports_websockets=False, requires_openai_auth=False,
+                            stream_idle_timeout_ms=600000, stream_max_retries=5, request_max_retries=4)
+    assert config["memories"] == dict(use_memories=False, generate_memories=False)
+    for name in b.PUBLIC:
+        assert (run / "auditor_docs" / name).read_bytes() == (b.ROOT / "prompts/robomemarena/PUBLIC_RULES.md").read_bytes()
+    for task in tasks:
+        guide = f"TASK_GUIDE_{task}.md"
+        assert (run / "workspaces" / task / guide).read_bytes() == (b.ROOT / "prompts/task_guides/robomemarena" / guide).read_bytes()
+    schema = b.read(run / "controls/action.json")
+    assert schema == session.ROBOMEMARENA_SCHEMA
+    operations = set(schema["properties"]["op"]["enum"])
+    assert operations >= {"sim-status", "run-sim"} and not operations & {"plus-status", "run-original", "run-plus-train"}
+    task = tasks[0]
+    assert driver.status(run, task) == ledger.status(task) and ledger.total_attempts() == 0
+    state = b.read(run / "state" / f"{task}.json")
+    log = run / "turns" / task / "test"
+    log.mkdir(parents=True)
+    monkeypatch.setenv("SYNTHETIC_TOKEN", "local-test-value")
+    monkeypatch.setenv("http_proxy", "http://invalid")
+    monkeypatch.setenv("HTTPS_PROXY", "http://invalid")
+
+    def fake_client(args, *, env, stdout, **kwargs):
+        assert "--ignore-user-config" not in args
+        assert env["SYNTHETIC_TOKEN"] == "local-test-value" and "CODEX_API_KEY" not in env
+        assert not any(k.upper() in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY") for k in env)
+        assert env["HOME"] == env["CODEX_HOME"] == str(run / "client-home")
+        for event in ({"type": "thread.started", "thread_id": "sim-thread"}, {"type": "turn.started"},
+                      {"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(action("sim-status"))}},
+                      {"type": "turn.completed"}):
+            stdout.write((json.dumps(event) + "\n").encode())
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(session.subprocess, "run", fake_client)
+    assert session.turn(run, manifest, state, "trainer", log) == action("sim-status")
+    assert "local-test-value" not in json.dumps(manifest) + json.dumps(config)
+    with pytest.raises(ValueError):
+        b._provider_config("bad", "https://token@provider.invalid/v1", "KEY")
+
+
+def test_arena_review_gates_stats_and_resume(tmp_path, monkeypatch):
+    from poliact_harness.ledger import RolloutLedger
+
+    run, host = tmp_path / "controller/arena", tmp_path / "host/arena"
+    task = b.SUITES["pilot4"][0]
+    b.initialize(run, benchmark="robomemarena", tasks=[task], client=Path(sys.executable),
+                 model="synthetic", template={"mode": "local", "study_root": str(host)})
+    ledger = RolloutLedger.initialize(host, method="test", setting="hybrid", benchmark="robomemarena",
+                                      budget=20, tasks=[task], source_fingerprint={"fingerprint_sha256": "sha"})
+    state_path = run / "state" / f"{task}.json"
+    state = b.read(state_path)
+    bind(run, state, "trainer")
+    bind(run, state, "auditor")
+    trainer = Access(run, state, "trainer")
+    policy = trainer.policy / "policy.py"
+    policy.write_text("def run_episode(sim, packet):\n    pass\n")
+    launches = []
+
+    def fake_bridge(root, name, op, *args):
+        assert name == task
+        if op == "preflight":
+            return {"passed": True, "checks": dict(network_isolated=True, public_docs_verified=True,
+                                                   public_docs_count=2, demos_clean=True, demos_checked=0, demos_hashes={})}
+        if op == "sim-status":
+            return ledger.status(task)
+        assert op == "run-sim" and args[1] == f"policies/{task}"
+        launches.append(args)
+        for ep in map(int, args[3].split(",")):
+            attempt = ledger.reserve(task, episode=ep, policy_revision=driver.revision(trainer.policy))
+            ledger.finish(attempt.attempt_id, outcome={"success": ep == 0, "csr": 100. if ep == 0 else 25.})
+        return {"exit_code": 0, "timed_out": False}
+
+    monkeypatch.setattr(driver, "bridge", fake_bridge)
+    assert driver.preflight(run, task)["used"] == 0
+
+    def dispatch(a):
+        role = "auditor" if state["phase"] == "review" else "trainer"
+        scope = Access(run, state, role)
+        with scope.authorize(a) as bound:
+            return driver.act(scope, state, a, bound)
+
+    def review(stage, verdict):
+        dispatch(action("review", stage))
+        assert state["review"] == {"STAGE1": b.STAGE1, "STAGE2": b.STAGE2}.get(stage, stage)
+        with pytest.raises(Denied):
+            dispatch(action("run-sim", episodes=[0]))
+        dispatch(action("scan"))
+        dispatch(action("read", f"policies/{task}/policy.py"))
+        dispatch(action("record", verdict, "source reviewed", match=state["target"]))
+
+    for op in ("run-original", "run-plus-train", "plus-status"):
+        with pytest.raises(Denied):
+            dispatch(action(op, episodes=[0]))
+    start = action("run-sim", episodes=[0, 1])
+    with pytest.raises(Denied, match="MID review is disabled"):
+        dispatch(action("review", "MID"))
+    with pytest.raises(Denied, match="PASS"):
+        dispatch(start)
+    review("STAGE1", "REJECT")
+    with pytest.raises(Denied):
+        dispatch(start)
+    review(b.STAGE1, "PASS")
+    policy.write_text("def run_episode(sim, packet):\n    return {}\n")
+    with pytest.raises(Denied):
+        dispatch(start)
+    assert not launches
+    review("STAGE1", "PASS")
+    for episodes in ([], [0, 0], [50], list(range(21))):
+        with pytest.raises(Denied):
+            dispatch(action("run-sim", episodes=episodes))
+    dispatch(start)
+    assert len(launches) == 1 and state["sim_calls"] == 2 and state["sim_successes"] == 1
+    assert state["best_score"] == 100. and state["last_score"] == 25.
+    state.update(pending={"op": "run-sim", "count": 2}, used=0, sim_calls=0)
+    scheduler.reconcile(run, state, ledger.status(task))
+    assert state["sim_calls"] == 2 and "pending" not in state and len(launches) == 1
+    for stage in ("MID", b.MID, "STAGE1", b.STAGE1):
+        message = "MID review is disabled" if stage in ("MID", b.MID) else "only allowed before"
+        with pytest.raises(Denied, match=message):
+            dispatch(action("review", stage))
+        assert state["phase"] == "develop"
+    with pytest.raises(Denied):
+        dispatch(action("deliver", text="early"))
+    review("STAGE2", "REJECT")
+    with pytest.raises(Denied):
+        dispatch(action("deliver", text="early"))
+    review(b.STAGE2, "PASS")
+    source = policy.read_text()
+    policy.write_text(source + "# changed\n")
+    with pytest.raises(Denied):
+        dispatch(action("deliver", text="wrong hash"))
+    policy.write_text(source)
+    dispatch(action("deliver", text="final summary"))
+    state["updated"] = b.utc_now()
+    b.save(state_path, state)
+    row = monitor.status(run)[0]
+    assert row["phase"] == "done" and row["best_score"] == 100. and row["last_score"] == 25.
+    assert "2 | 1 | 100.0 | 25.0" in (run / "progress.md").read_text()
+
+
+def test_frame_remote_png_denial_and_cached_fallback(tmp_path, monkeypatch):
+    import cv2
+    import numpy as np
+
+    task = b.SUITES["pilot4"][0]
+    state = dict(task=task, benchmark="robomemarena", sessions={}, phase="develop")
+    (tmp_path / "bindings").mkdir()
+    bind(tmp_path, state, "trainer")
+    scope = Access(tmp_path, state, "trainer")
+    rel = "attempt_0001/rollout.mp4"
+    movie = scope.ws / ".sandbox_cache/rollouts" / rel
+    image = tmp_path / "state" / f"{task}.png"
+
+    def request(offset):
+        a = action("frame", f"rollouts/{task}/{rel}", offset=offset)
+        with scope.authorize(a) as bound:
+            return driver.act(scope, state, a, bound)
+
+    bridge = Mock(return_value=dict(ok=False, error="no_frame", offset=9, frame_count=2))
+    monkeypatch.setattr(driver, "bridge", bridge)
+    with pytest.raises(Denied, match="No frame at that position"):
+        request(9)
+    assert not state.get("image") and not image.exists()
+    pixels = np.full((24, 32, 3), 160, np.uint8)
+    png = cv2.imencode(".png", pixels)[1].tobytes()
+    bridge.return_value = dict(ok=True, png_b64=base64.b64encode(png).decode(), frame_count=2, offset=1)
+    assert request(1) == "Frame 1 of 2 attached."
+    bridge.assert_called_with(tmp_path, task, "fetch-frame", "--source", "rollouts", "--rel-path", rel, "--offset", "1")
+    assert state.pop("image") is True and image.read_bytes() == png and not movie.exists()
+
+    def fill_cache(*args):
+        movie.parent.mkdir(parents=True)
+        video = cv2.VideoWriter(str(movie), cv2.VideoWriter_fourcc(*"mp4v"), 20., (32, 24))
+        try:
+            assert video.isOpened()
+            video.write(np.zeros_like(pixels))
+            video.write(pixels)
+        finally:
+            video.release()
+        return {"ok": True, "local_path": str(movie)}
+
+    bridge.side_effect = fill_cache
+    assert request(0) == "Frame 0 of 2 attached."
+    assert state.pop("image") is True and cv2.imread(str(image)).mean() < 10
+    bridge.reset_mock()
+    assert request(1) == "Frame 1 of 2 attached."
+    assert state["image"] is True and cv2.imread(str(image)).mean() > 150
+    bridge.assert_not_called()
+
+
+@pytest.mark.parametrize("benchmark,limit", [("robomemarena", 12), ("robomme", 6)])
+def test_benchmark_slot_limits_before_lock(tmp_path, monkeypatch, benchmark, limit):
+    assert (b.ARENA_MAX_SLOTS, b.MAX_SLOTS) == (12, 6)
+    tasks = (b.SUITES["all"] if benchmark == "robomemarena" else b.TASKS)[:limit]
+    b.save(tmp_path / "manifest.json", dict(study=tmp_path.name, benchmark=benchmark, tasks=tasks,
+                                           fingerprint=b.fingerprint(), inputs={}))
+    with scheduler.exclusive(tmp_path):
+        for slots, turns in ((0, 1), (limit + 1, 1), (limit, 0)):
+            with pytest.raises(ValueError):
+                scheduler.schedule(tmp_path, slots=slots, max_turns=turns)
+    barrier = threading.Barrier(limit, timeout=5)
+
+    def worker(*args):
+        barrier.wait()
+        return "done"
+
+    monkeypatch.setattr(scheduler, "worker", worker)
+    assert scheduler.schedule(tmp_path, slots=limit) == dict.fromkeys(tasks, "done")
+
+
+def test_frame_invalid_offset_missing_video_and_bool_slots(tmp_path, monkeypatch):
+    import cv2
+    import numpy as np
+
+    task = b.SUITES["pilot4"][0]
+    state = dict(task=task, benchmark="robomemarena", sessions={}, phase="develop")
+    (tmp_path / "bindings").mkdir()
+    bind(tmp_path, state, "trainer")
+    scope = Access(tmp_path, state, "trainer")
+    rel = "attempt_0001/rollout.mp4"
+
+    for bad_offset in (-1, True, 1.5, "0"):
+        with pytest.raises(Denied, match="non-negative integer"):
+            scope.tool(action("frame", rel, offset=bad_offset))
+
+    monkeypatch.setattr(driver, "bridge", Mock(return_value={"ok": False, "error": "not_found", "offset": 0}))
+    a0 = action("frame", rel, offset=0)
+    with pytest.raises(Denied, match="Video file not found"), scope.authorize(a0) as bound:
+        driver.act(scope, state, a0, bound)
+
+    monkeypatch.setattr(driver, "bridge", Mock(return_value={"ok": True}))
+    with pytest.raises(Denied, match="Cannot fetch video frame"), scope.authorize(a0) as bound:
+        driver.act(scope, state, a0, bound)
+
+    movie = scope.ws / ".sandbox_cache/rollouts" / rel
+    movie.parent.mkdir(parents=True)
+    vw = cv2.VideoWriter(str(movie), cv2.VideoWriter_fourcc(*"mp4v"), 20.0, (32, 24))
+    vw.write(np.full((24, 32, 3), 10, np.uint8))
+    vw.write(np.full((24, 32, 3), 200, np.uint8))
+    vw.release()
+    args = ["fetch-frame", "--source", "rollouts", "--rel-path", rel, "--offset", "0"]
+    for bad_offset in (-1, True, 1.5, "0"):
+        with pytest.raises(Denied, match="non-negative integer"):
+            driver.frame(scope, state, args, action("frame", rel, offset=bad_offset))
+    with pytest.raises(Denied, match="No frame at that position"):
+        driver.frame(scope, state, args, action("frame", rel, offset=2))
+
+    b.save(tmp_path / "manifest.json", dict(study=tmp_path.name, benchmark="robomemarena", tasks=[task],
+                                           fingerprint=b.fingerprint(), inputs={}))
+    for bad_slots, bad_turns in ((True, None), (False, None), (1, True), (1, False)):
+        with pytest.raises(ValueError):
+            scheduler.schedule(tmp_path, slots=bad_slots, max_turns=bad_turns)

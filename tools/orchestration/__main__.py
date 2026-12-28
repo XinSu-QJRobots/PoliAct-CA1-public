@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import sys
 
-from .bootstrap import MAX_SLOTS, TASKS, initialize, read, verify
+from .bootstrap import MAX_SLOTS, SUITES, initialize, read, verify
 from .driver import preflight
 from .monitor import export, status, usage
 from .scheduler import exclusive, schedule
@@ -16,8 +16,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     init = sub.add_parser("init", help="Create private, task-bound inputs offline")
-    init.add_argument("--tasks", choices=TASKS, nargs="+", default=list(TASKS))
-    init.add_argument("--benchmark", type=Path, required=True)
+    selection = init.add_mutually_exclusive_group()
+    selection.add_argument("--tasks", nargs="+")
+    selection.add_argument("--suite", choices=SUITES, default="all")
+    init.add_argument("--benchmark", default="robomme", metavar="{robomme,robomemarena}",
+                      help="Benchmark name or legacy RoboMME checkout path")
+    init.add_argument("--benchmark-root", type=Path)
+    init.add_argument("--provider-name")
+    init.add_argument("--base-url")
+    init.add_argument("--api-key-env")
+    init.add_argument("--direct-no-proxy", action="store_true")
     init.add_argument("--bridge", type=Path, required=True, help="Host-only JSON transport template")
     init.add_argument("--client", type=Path, required=True, help="Direct CLI executable")
     init.add_argument("--model", required=True)
@@ -38,7 +46,9 @@ def main() -> int:
     a = parser.parse_args()
     run = a.run.resolve()
     if a.action == "init":
-        initialize(run, tasks=a.tasks, benchmark=a.benchmark, template=read(a.bridge),
+        initialize(run, tasks=a.tasks, benchmark=a.benchmark, benchmark_root=a.benchmark_root, suite=a.suite,
+                   provider_name=a.provider_name, base_url=a.base_url, api_key_env=a.api_key_env,
+                   direct_no_proxy=a.direct_no_proxy, template=read(a.bridge),
                    client=a.client, model=a.model, effort=a.effort)
         print(run)
     elif a.action == "run":

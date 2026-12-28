@@ -1,7 +1,7 @@
 """Unified sandbox-side policy driver for original, plus_train, and frozen plus_test episodes.
 
 Policies live in `policies/<Task>/policy.py` and expose:
-    ACTION_SPACE = "joint_servo" | "waypoint" | "ee_pose" | "joint_angle"
+    ACTION_SPACE = "joint_servo" | "waypoint" | "ee_pose" | "joint_angle" | "osc_delta"
     def run_episode(sim: EpisodeClient, reset_packet: dict) -> dict
 """
 from __future__ import annotations
@@ -21,6 +21,8 @@ from typing import Any, Sequence
 import numpy as np
 
 from .broker import BrokerSimClient
+from ._ipc import inherit_endpoint, local_endpoint
+from .robomemarena.tasks import ACTION_SPACES, TRAIN_DOMAIN, assert_train_seed
 
 _DEFAULT_BROKER_CLIENT = BrokerSimClient
 _SINGLE_THREAD_ENV: dict[str, str] = {
@@ -34,8 +36,10 @@ _SINGLE_THREAD_ENV: dict[str, str] = {
 }
 
 
-def _configure_worker_threads() -> None:
+def _configure_worker_threads(endpoint=None) -> None:
     """Cap native BLAS/OpenMP/OpenCV thread pools to 1 thread per spawned worker process."""
+    if endpoint is not None:
+        inherit_endpoint(endpoint)
     for key, val in _SINGLE_THREAD_ENV.items():
         os.environ[key] = val
     try:
@@ -68,6 +72,7 @@ class EpisodeClient:
         self.error_message = str(reset_packet.get("error_message", ""))
         self.published_rollout_relpath: str | None = reset_packet.get("published_rollout_relpath")
         self._closed = False
+        self.outcome: dict[str, Any] = {}
 
     def load_frame(self, frame_desc: dict[str, Any]) -> dict[str, np.ndarray]:
         return self._client.load_frame_arrays(frame_desc)
@@ -87,6 +92,10 @@ class EpisodeClient:
             return {"ok": True, "already_closed": True}
         self._closed = True
         resp = self._client.close(self.session_id, error=error)
+        self.outcome = resp.get("outcome") or {}
+        if self.domain == TRAIN_DOMAIN:
+            self._update(self.outcome)
+            self.failure_reason = self.outcome.get("failure_reason") or ""
         if resp.get("published_rollout_relpath"):
             self.published_rollout_relpath = str(resp["published_rollout_relpath"])
         return resp
@@ -101,6 +110,21 @@ class EpisodeClient:
         self.error_message = str(resp.get("error_message", ""))
         if resp.get("published_rollout_relpath"):
             self.published_rollout_relpath = str(resp["published_rollout_relpath"])
+
+
+def unload_policy_modules(policy_path: Path) -> None:
+    """Drop policy-local imports when a process is reused for a new episode."""
+    root = Path(policy_path).resolve()
+    if not root.is_dir():
+        root = root.parent
+    package = f"poliact_policy_pkg_{root.name}"
+    for name, module in tuple(sys.modules.items()):
+        filename = getattr(module, "__file__", None)
+        if (name == package or name.startswith(package + ".")
+                or (isinstance(filename, str) and Path(filename).is_relative_to(root))):
+            sys.modules.pop(name, None)
+    if str(root) in sys.path:
+        sys.path.remove(str(root))
 
 
 def load_policy_module(policy_path: Path):
@@ -181,8 +205,15 @@ def run_single_episode(
     record_mode: str = "full",
     policy_revision: str | None = None,
 ) -> dict[str, Any]:
+    arena = domain == TRAIN_DOMAIN
+    if arena:
+        if seed is not None:
+            assert_train_seed(seed)
+        unload_policy_modules(policy_path)
     mod = load_policy_module(policy_path)
-    action_space = str(getattr(mod, "ACTION_SPACE", "waypoint"))
+    action_space = str(getattr(mod, "ACTION_SPACE", "ee_pose" if arena else "waypoint"))
+    if arena and action_space not in ACTION_SPACES:
+        raise ValueError(f"Unsupported RoboMemArena action space: {action_space}")
     broker_client = BrokerSimClient(sim_sock, ipc_frames_root=ipc_frames_root)
 
     reset_kwargs: dict[str, Any] = {
@@ -215,6 +246,8 @@ def run_single_episode(
                 ep_client.failure_reason = str(out["failure_reason"])
         elif hasattr(broker_client, "close_ipc"):
             broker_client.close_ipc()
+        if arena:
+            unload_policy_modules(policy_path)
 
     return {
         "task": task,
@@ -222,7 +255,8 @@ def run_single_episode(
         "episode": ep_client.episode,
         "attempt_id": reset_resp.get("attempt_id"),
         "seed": reset_resp.get("seed"),
-        "success": bool(ep_client.success),
+        "success": bool(ep_client.outcome.get("success", ep_client.success)),
+        "outcome": ep_client.outcome,
         "terminated": bool(ep_client.terminated),
         "truncated": bool(ep_client.truncated),
         "control_steps": int(ep_client.control_step),
@@ -249,6 +283,8 @@ def run_policy_episodes(
     record_mode: str = "full",
     policy_revision: str | None = None,
 ) -> list[dict[str, Any]]:
+    if domain == TRAIN_DOMAIN and seed is not None:
+        assert_train_seed(seed)
     eps = list(episodes)
     if not eps:
         return []
@@ -283,6 +319,7 @@ def run_policy_episodes(
                     max_workers=n_workers,
                     mp_context=get_context("spawn"),
                     initializer=_configure_worker_threads,
+                    initargs=(local_endpoint(sim_sock or os.environ.get("POLIACT_SIM_SOCK")),),
                 )
                 if use_mp
                 else ThreadPoolExecutor(max_workers=n_workers)

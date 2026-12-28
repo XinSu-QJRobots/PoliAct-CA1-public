@@ -9,8 +9,10 @@ import re
 import shlex
 import sys
 from typing import Any
+from urllib.parse import urlsplit
 
 from poliact_harness import TASKS
+from poliact_harness.robomemarena.tasks import SUITES
 from poliact_harness._ipc import atomic_write_bytes, utc_now
 from poliact_harness.materials import sha256_file
 
@@ -21,9 +23,12 @@ PUBLIC = {
 }
 COMMON = {"UNIVERSAL_PROMPT.md": "prompts/UNIVERSAL_PROMPT.md",
           "FRAMEWORK_API.md": "docs/FRAMEWORK_API.md"}
+ARENA_COMMON = {"UNIVERSAL_PROMPT.md": "prompts/robomemarena/UNIVERSAL_PROMPT.md",
+                "FRAMEWORK_API.md": "docs/ROBOMEMARENA_API.md"}
 ROLES = {"trainer": "SUBAGENT_SYSTEM_PROMPT.md", "auditor": "CODE_AUDITOR_SYSTEM_PROMPT.md"}
 STAGE1, MID, STAGE2 = "stage1_pre_plus", "stage2_mid", "stage2_pre_freeze"
 MAX_SLOTS = 6
+ARENA_MAX_SLOTS = 12
 OFFLINE_WORKERS = 20
 ORIGINAL_WORKERS = 12
 PLUS_WORKERS = 5
@@ -85,13 +90,53 @@ def transport(template: dict, run: Path, task: str) -> dict:
     return cfg
 
 
-def initialize(run: Path, *, tasks: list[str], benchmark: Path, template: dict,
-               client: Path, model: str, effort: str | None = None) -> None:
+def _provider_config(provider_name, base_url, api_key_env):
+    url = urlsplit(base_url or "")
+    if (not re.fullmatch(r"[A-Za-z0-9_-]+", provider_name or "") or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", api_key_env or "")
+            or url.scheme not in ("http", "https") or not url.hostname or url.username is not None or url.query or url.fragment):
+        raise ValueError("Specify a provider name, credential-free base URL and API key environment variable name")
+    return f'''model_provider = {json.dumps(provider_name)}
+[model_providers.{provider_name}]
+name = {json.dumps(provider_name)}
+base_url = {json.dumps(base_url)}
+env_key = {json.dumps(api_key_env)}
+wire_api = "responses"
+requires_openai_auth = false
+supports_websockets = false
+stream_idle_timeout_ms = 600000
+stream_max_retries = 5
+request_max_retries = 4
+
+[memories]
+use_memories = false
+generate_memories = false
+'''.encode()
+
+
+def initialize(run: Path, *, tasks: list[str] | None = None, benchmark: Path | str = "robomme", template: dict,
+               client: Path, model: str, effort: str | None = None, suite: str = "all", benchmark_root: Path | None = None,
+               provider_name: str | None = None, base_url: str | None = None, api_key_env: str | None = None,
+               direct_no_proxy: bool = False) -> None:
     run = run.resolve()
     if run.is_relative_to(ROOT) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", run.name):
         raise ValueError("Use a fresh external run path with a simple study name")
-    if not tasks or len(set(tasks)) != len(tasks) or not set(tasks) <= set(TASKS):
+    arena = benchmark == "robomemarena"
+    if not arena:
+        if benchmark != "robomme":
+            if not Path(benchmark).is_dir():
+                raise ValueError("Expected robomme, robomemarena or an existing RoboMME path")
+            benchmark_root = Path(benchmark)
+        if benchmark_root is None:
+            raise ValueError("Specify --benchmark-root for RoboMME")
+    supported = SUITES["all"] if arena else TASKS
+    if tasks is None:
+        tasks = list(SUITES[suite] if arena else TASKS)
+    if not tasks or len(set(tasks)) != len(tasks) or not set(tasks) <= set(supported):
         raise ValueError("Expected unique, supported tasks")
+    provider = {}
+    if provider_name or base_url or api_key_env or direct_no_proxy:
+        config_data = _provider_config(provider_name, base_url, api_key_env)
+        provider = dict(provider_name=provider_name, base_url=base_url, api_key_env=api_key_env, direct_no_proxy=direct_no_proxy)
     client = client.resolve(strict=True)
     if not client.is_file() or not os.access(client, os.X_OK) or not model.strip():
         raise ValueError("An executable client and explicit model are required")
@@ -111,22 +156,32 @@ def initialize(run: Path, *, tasks: list[str], benchmark: Path, template: dict,
         dest.chmod(mode)
         pinned[str(dest.relative_to(run))] = sha256_file(dest)
 
+    if provider:
+        pin(run / "client-home/config.toml", config_data)
+    prompts = ROOT / "prompts"
+    guides = prompts / "task_guides"
+    if arena:
+        prompts /= "robomemarena"
+        guides /= "robomemarena"
+    sources = ARENA_COMMON if arena else COMMON
+    common = {name: (ROOT / path).read_bytes() for name, path in sources.items()}
     for name, path in PUBLIC.items():
-        pin(run / "auditor_docs" / name, (benchmark / path).read_bytes())
-    for name, path in COMMON.items():
-        pin(run / "auditor_docs" / name, (ROOT / path).read_bytes())
+        source = prompts / "PUBLIC_RULES.md" if arena else benchmark_root / path
+        pin(run / "auditor_docs" / name, source.read_bytes())
+    for name, data in common.items():
+        pin(run / "auditor_docs" / name, data)
     for role, source in ROLES.items():
-        pin(run / "controls" / f"{role}.md", (ROOT / "prompts" / source).read_bytes())
+        pin(run / "controls" / f"{role}.md", (prompts / source).read_bytes())
 
-    from .session import SCHEMA
-    pin(run / "controls" / "action.json", json.dumps(SCHEMA).encode())
+    from .session import ROBOMEMARENA_SCHEMA, SCHEMA
+    pin(run / "controls" / "action.json", json.dumps(ROBOMEMARENA_SCHEMA if arena else SCHEMA).encode())
     for task in tasks:
         ws = run / "workspaces" / task
         (ws / "policies" / task).mkdir(parents=True)
-        for name, path in COMMON.items():
-            pin(ws / name, (ROOT / path).read_bytes())
+        for name, data in common.items():
+            pin(ws / name, data)
         guide = f"TASK_GUIDE_{task}.md"
-        pin(ws / guide, (ROOT / "prompts/task_guides" / guide).read_bytes())
+        pin(ws / guide, (guides / guide).read_bytes())
         for role in ROLES:
             (run / "clients" / task / role).mkdir(parents=True)
         config = run / "controls" / f"{task}.json"
@@ -138,10 +193,13 @@ def initialize(run: Path, *, tasks: list[str], benchmark: Path, template: dict,
         script += '\nexec ' + shlex.join(argv) + ' "$@"\n'
         pin(run / "bin" / task, script.encode(), 0o555)
         save(run / "state" / f"{task}.json", {
+            **({"benchmark": "robomemarena", "sim_calls": 0, "sim_successes": 0,
+                "best_score": None, "last_score": None} if arena else {}),
             "task": task, "phase": "develop", "sessions": {}, "turns": 0, "used": 0,
             "rejects": {}, "message": "Begin Stage 0.", "original": 0,
         })
     save(run / "manifest.json", {
+        "benchmark": "robomemarena" if arena else "robomme", **provider,
         "study": run.name, "tasks": tasks, "client": str(client), "model": model,
         "effort": effort, "inputs": pinned, "created": utc_now(), "fingerprint": fingerprint(),
     })

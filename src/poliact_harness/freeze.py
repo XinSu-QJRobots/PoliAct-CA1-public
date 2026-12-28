@@ -58,20 +58,27 @@ def freeze_study(
 ) -> dict[str, Any]:
     """Create an immutable cryptographic freeze and initialize evaluation_attempts.sqlite3."""
     ledger = RolloutLedger(study_root)
-    ledger.verify_binding()
+    arena = ledger.verify_binding().get("benchmark") == "robomemarena"
     if ledger.is_frozen():
         raise FileExistsError(f"Study {study_root} is already frozen; refusing to overwrite existing freeze")
 
+    if arena:
+        require_code_audit = True
+        if tasks is TASKS:
+            tasks = json.loads(ledger.study_json_path.read_text(encoding="utf-8"))["tasks"]
+    task_list = list(tasks)
     approved = {}
     if require_code_audit:
         audit_root = code_audit_root or (ledger.root / "audit")
         missing = []
         for sub in sorted(Path(policies_dir).iterdir()):
             if (sub / "policy.py").is_file():
-                gate = verify_code_audit_gate(audit_root, sub.name, sub)
+                gate = verify_code_audit_gate(audit_root, sub.name, sub, required_stage="STAGE2" if arena else None)
                 approved[sub.name] = gate["policy_sha256"]
                 if not gate["passed"]:
                     missing.append(sub.name)
+        if arena:
+            missing.extend(sorted(set(task_list) - approved.keys()))
         if missing:
             raise FreezeIntegrityError(f"Missing or stale code audit PASS for: {', '.join(missing)}")
 
@@ -79,7 +86,8 @@ def freeze_study(
     eval_dir.mkdir(parents=True, exist_ok=True)
 
     frozen_framework_dir = eval_dir / "frozen_framework"
-    frozen_policies_dir = eval_dir / "frozen_policies"
+    frozen_policies_dir = ledger.root / "frozen/policies" if arena else eval_dir / "frozen_policies"
+    frozen_policies_dir.parent.mkdir(parents=True, exist_ok=True)
     if require_code_audit:
         # Bind the freeze to the reviewed bytes even if sources change during the copy.
         with TemporaryDirectory(dir=eval_dir) as tmp:
@@ -129,7 +137,6 @@ def freeze_study(
     ).hexdigest()
 
     dev_attempts = ledger.total_attempts()
-    task_list = list(tasks)
     manifest = {
         "format_version": 1,
         "frozen_at": _utc_now(),
@@ -185,7 +192,7 @@ def freeze_study(
 def verify_frozen_study(study_root: Path) -> dict[str, Any]:
     """Re-verify immutable code/policy/dependency hashes and zero post-freeze development."""
     ledger = RolloutLedger(study_root)
-    ledger.verify_binding()
+    arena = ledger.verify_binding().get("benchmark") == "robomemarena"
     eval_dir = ledger.evaluation_dir
     manifest_path = eval_dir / "frozen_evaluation.json"
     if not manifest_path.is_file():
@@ -193,7 +200,8 @@ def verify_frozen_study(study_root: Path) -> dict[str, Any]:
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     fw_hash = hash_directory_tree(eval_dir / "frozen_framework")
-    pol_hash = hash_directory_tree(eval_dir / "frozen_policies", allow_empty=True)
+    policies = ledger.root / "frozen/policies" if arena else eval_dir / "frozen_policies"
+    pol_hash = hash_directory_tree(policies, allow_empty=True)
 
     issues: list[str] = []
     if fw_hash["tree_sha256"] != manifest["framework_sha256"]:
